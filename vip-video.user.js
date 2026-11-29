@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         🫧404小站 — 🎬VIP追剧神器 | 完全免费 | 支持多平台 | (电脑/手机/平板...自适应)
 // @namespace    https://scriptcat.org/zh-CN/users/162063
-// @version      3.7.4.5
+// @version      3.7.4.6
 // @description  ▶在线VIP视频解析工具 (电脑/手机/平板...自适应) | free | 支持多平台【爱奇艺】【腾讯视频】【优酷土豆】【芒果TV】【乐视视频】【哔哩哔哩】【搜狐视频】等常见平台。✨9条解析接口实测可用 ✨内嵌播放无广告 ✨智能切集追剧 ✨内嵌铺满原播放区 ✨一键自动解析  制作不易，有问题可加微信咨询：Why15236444193 [如果加微信未能及时回复，请多多包涵哈！]
 // @author       yyy404
 // @homepageURL  https://scriptcat.org/zh-CN/script-show-page/3299
@@ -140,6 +140,33 @@
             return '';
         }
     }
+
+    // ===== 3.7.4.6：集数标签的位置（拖动后记住）=====
+    // 存的是百分比，这样换分辨率 / 全屏都不用重算。
+    const BADGE_POS_KEY = 'vip_badge_pos';
+    const BADGE_POS_DEFAULT = { x: 2.5, y: 60 };
+
+    function getBadgePos() {
+        try {
+            const raw = GM_getValue(BADGE_POS_KEY, '');
+            if (!raw) return { x: BADGE_POS_DEFAULT.x, y: BADGE_POS_DEFAULT.y };
+            const o = JSON.parse(raw);
+            const x = Number(o && o.x), y = Number(o && o.y);
+            if (!isFinite(x) || !isFinite(y)) return { x: BADGE_POS_DEFAULT.x, y: BADGE_POS_DEFAULT.y };
+            return { x: Math.max(0, Math.min(95, x)), y: Math.max(0, Math.min(95, y)) };
+        } catch (e) {
+            return { x: BADGE_POS_DEFAULT.x, y: BADGE_POS_DEFAULT.y };
+        }
+    }
+
+    function setBadgePos(x, y) {
+        try {
+            const nx = Math.max(0, Math.min(95, Number(x)));
+            const ny = Math.max(0, Math.min(95, Number(y)));
+            if (!isFinite(nx) || !isFinite(ny)) return;
+            GM_setValue(BADGE_POS_KEY, JSON.stringify({ x: nx, y: ny }));
+        } catch (e) { }
+    }
     // ===== 在 iframe 里只做一件事：注入 m3u8 广告过滤器 =====
     // 主脚本的 @match 是 *://*/*，脚本管理器会把它注入到每个 frame（含解析接口的跨域 iframe）。
     // 面板、按钮、菜单、URL 监听这些只能在顶层做，否则会在每个 frame 里重复一遍；
@@ -186,8 +213,9 @@
                     try {
                         const badge = document.createElement('div');
                         badge.id = 'vip_parse_badge';
-                        badge.style.cssText = 'position:fixed;left:24px;top:60%;'
-                            + 'z-index:2147483646;pointer-events:none;user-select:none;'
+                        badge.style.cssText = 'position:fixed;left:' + getBadgePos().x + '%;top:' + getBadgePos().y + '%;'
+                            + 'z-index:2147483646;pointer-events:none;user-select:none;cursor:move;'
+                            + 'touch-action:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent;'
                             + 'display:flex;flex-direction:column;align-items:flex-start;'
                             + 'opacity:0;transition:opacity .2s linear;';
 
@@ -221,10 +249,80 @@
                         const showBadge = () => {
                             clearTimeout(badgeHideTimer);
                             badge.style.opacity = '1';
-                            badgeHideTimer = setTimeout(() => { badge.style.opacity = '0'; }, 3000);
+                            badge.style.pointerEvents = 'auto';   // 3.7.4.6：浮现时可拖
+                            badgeHideTimer = setTimeout(() => {
+                                badge.style.opacity = '0';
+                                badge.style.pointerEvents = 'none';
+                            }, 3000);
                         };
                         document.addEventListener('mousemove', showBadge, { passive: true });
                         document.addEventListener('touchstart', showBadge, { passive: true });
+
+                        // ===== 3.7.4.6：拖动换位置（松手后存 GM 存储）=====
+                        // 解析接口 iframe 是第三方页面，脚本会注入进去，所以这里能直接用 GM API。
+                        let bDrag = null;
+                        // 拖动逻辑抽出来，鼠标和触摸共用（手机上触发的是 touch 事件）
+                        const startBadgeDrag = (cx, cy) => {
+                            const r = badge.getBoundingClientRect();
+                            bDrag = { sx: cx, sy: cy, ox: r.left, oy: r.top,
+                                      vw: window.innerWidth || 1, vh: window.innerHeight || 1,
+                                      lastX: null, lastY: null };
+                        };
+                        const moveBadgeDrag = (cx, cy) => {
+                            if (!bDrag) return;
+                            const nx = bDrag.ox + (cx - bDrag.sx);
+                            const ny = bDrag.oy + (cy - bDrag.sy);
+                            const px = Math.max(0, Math.min(95, nx / bDrag.vw * 100));
+                            const py = Math.max(0, Math.min(95, ny / bDrag.vh * 100));
+                            badge.style.left = px + '%';
+                            badge.style.top = py + '%';
+                            bDrag.lastX = px;
+                            bDrag.lastY = py;
+                        };
+                        const endBadgeDrag = () => {
+                            if (bDrag && bDrag.lastX != null) setBadgePos(bDrag.lastX, bDrag.lastY);
+                            bDrag = null;
+                        };
+
+                        // 鼠标
+                        badge.addEventListener('mousedown', (ev) => {
+                            ev.preventDefault();
+                            ev.stopPropagation();
+                            startBadgeDrag(ev.clientX, ev.clientY);
+                            const onMove = (e2) => moveBadgeDrag(e2.clientX, e2.clientY);
+                            const onUp = () => {
+                                document.removeEventListener('mousemove', onMove);
+                                document.removeEventListener('mouseup', onUp);
+                                endBadgeDrag();
+                            };
+                            document.addEventListener('mousemove', onMove);
+                            document.addEventListener('mouseup', onUp);
+                        });
+
+                        // 触摸（手机 / 平板）；passive:false 才能 preventDefault 阻止页面滚动
+                        badge.addEventListener('touchstart', (ev) => {
+                            const t = ev.touches && ev.touches[0];
+                            if (!t) return;
+                            ev.preventDefault();
+                            ev.stopPropagation();
+                            startBadgeDrag(t.clientX, t.clientY);
+                            const onMove = (e2) => {
+                                const t2 = e2.touches && e2.touches[0];
+                                if (!t2) return;
+                                e2.preventDefault();
+                                moveBadgeDrag(t2.clientX, t2.clientY);
+                            };
+                            const onEnd = () => {
+                                document.removeEventListener('touchmove', onMove);
+                                document.removeEventListener('touchend', onEnd);
+                                document.removeEventListener('touchcancel', onEnd);
+                                endBadgeDrag();
+                            };
+                            document.addEventListener('touchmove', onMove, { passive: false });
+                            document.addEventListener('touchend', onEnd);
+                            document.addEventListener('touchcancel', onEnd);
+                        }, { passive: false });
+
                         showBadge();
 
                         // 全屏时跟叉号一样搬进全屏元素内部
@@ -2931,6 +3029,8 @@
         const epLabelText = String(episodeTitle || '');   // 形如「第12集」，也可能为空
         const hasTitle = !!epLabelText;
         const epBadgeHtml = buildEpBadgeHtml(epLabelText, MOE_THEME_COLLECT);
+        // 3.7.4.6：标签位置（拖动后记住的百分比）
+        const badgePos = getBadgePos();
 
         // 浮层显隐：鼠标动就浮现，静止 3 秒淡出（跟爱奇艺一致）
         const overlayJs = hasTitle ? ('(function(){'
@@ -2939,10 +3039,52 @@
             + 'var hideTimer=null;'
             + 'function show(){'
             + 'clearTimeout(hideTimer);'
-            + 'badge.style.opacity="1";'
+            + 'badge.style.opacity="1";badge.style.pointerEvents="auto";'
             + 'hideTimer=setTimeout(function(){'
-            + 'badge.style.opacity="0";'
+            + 'badge.style.opacity="0";badge.style.pointerEvents="none";'
             + '},3000);}'
+            // ===== 3.7.4.6：拖动标签换位置（松手后把百分比 postMessage 给父页面存起来）=====
+            + 'var drag=null;'
+            + 'badge.style.cursor="move";'
+            // 拖动逻辑抽成通用函数，鼠标和触摸共用（手机上触发的是 touch 事件）
+            + 'function dragStart(cx,cy){var r=badge.getBoundingClientRect();'
+            + 'drag={sx:cx,sy:cy,ox:r.left,oy:r.top,'
+            + 'pw:window.innerWidth||1,ph:window.innerHeight||1,lastX:null,lastY:null};}'
+            + 'function dragMoveTo(cx,cy){'
+            + 'if(!drag)return;'
+            + 'var nx=drag.ox+(cx-drag.sx);'
+            + 'var ny=drag.oy+(cy-drag.sy);'
+            + 'var px=Math.max(0,Math.min(95,nx/drag.pw*100));'
+            + 'var py=Math.max(0,Math.min(95,ny/drag.ph*100));'
+            + 'badge.style.left=px+"%";badge.style.top=py+"%";'
+            + 'drag.lastX=px;drag.lastY=py;}'
+            + 'function dragEnd(){'
+            + 'if(drag&&drag.lastX!=null){try{parent.postMessage({type:"vipBadgePos",x:drag.lastX,y:drag.lastY},"*");}catch(err){}}'
+            + 'drag=null;}'
+            // 鼠标
+            + 'badge.addEventListener("mousedown",function(e){'
+            + 'e.preventDefault();e.stopPropagation();'
+            + 'dragStart(e.clientX,e.clientY);'
+            + 'function mm(e2){dragMoveTo(e2.clientX,e2.clientY);}'
+            + 'function mu(){document.removeEventListener("mousemove",mm);'
+            + 'document.removeEventListener("mouseup",mu);dragEnd();}'
+            + 'document.addEventListener("mousemove",mm);'
+            + 'document.addEventListener("mouseup",mu);'
+            + '});'
+            // 触摸（手机 / 平板）；passive:false 才能 preventDefault 阻止页面滚动
+            + 'badge.addEventListener("touchstart",function(e){'
+            + 'var t=e.touches&&e.touches[0];if(!t)return;'
+            + 'e.preventDefault();e.stopPropagation();'
+            + 'dragStart(t.clientX,t.clientY);'
+            + 'function tm(e2){var t2=e2.touches&&e2.touches[0];if(!t2)return;'
+            + 'e2.preventDefault();dragMoveTo(t2.clientX,t2.clientY);}'
+            + 'function te(){document.removeEventListener("touchmove",tm);'
+            + 'document.removeEventListener("touchend",te);'
+            + 'document.removeEventListener("touchcancel",te);dragEnd();}'
+            + 'document.addEventListener("touchmove",tm,{passive:false});'
+            + 'document.addEventListener("touchend",te);'
+            + 'document.addEventListener("touchcancel",te);'
+            + '},{passive:false});'
             + 'document.addEventListener("mousemove",show,{passive:true});'
             + 'document.addEventListener("touchstart",show,{passive:true});'
             // 换集时原地重建 badge（图片和文字一起换）
@@ -3022,8 +3164,11 @@
             + '.err{color:#ff8080;font:12px/1.6 sans-serif;padding:12px;}'
             // 3.7.4.5：集数萌图浮层 —— 左侧、垂直居中偏下（图片在上、文字在下）。
             // 定位由 #epBadge 管，内部布局由 .ep-badge 管（EP_BADGE_CSS 里已定义）。
-            + '#epBadge{position:absolute;left:24px;top:60%;'
-            + 'z-index:9999;opacity:0;transition:opacity .2s linear;}'
+            // 3.7.4.6：改成 fixed，跟解析接口用同一套坐标系（视口），这样两边的百分比完全等价。
+            // 之前是 absolute（相对 art-video-player），会跟解析接口的 fixed 差一个 iframe 偏移量。
+            + '#epBadge{position:fixed;left:' + badgePos.x + '%;top:' + badgePos.y + '%;'
+            + 'z-index:9999;opacity:0;transition:opacity .2s linear;'
+            + 'touch-action:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent;}'
             + EP_BADGE_CSS
             + '</style>'
             + '</head><body><div id="wrap"></div>'
@@ -3254,6 +3399,12 @@
     window.addEventListener('message', (e) => {
         if (!e || !e.data || e.data.type !== 'vipCollectEnded') return;
         showCollectNextCountdown();
+    });
+    // 3.7.4.6：采集源拖动标签后，iframe 通过 postMessage 把百分比传回来存起来
+    // （采集源是 about:blank 的 iframe，里面没有 GM API，所以只能这样存）
+    window.addEventListener('message', (e) => {
+        if (!e || !e.data || e.data.type !== 'vipBadgePos') return;
+        setBadgePos(e.data.x, e.data.y);
     });
     // 选中剧集后：直接在【页面播放器区】播；面板里保留地址 / 复制 / 播放器切换 / 重新播放
     function showCollectUrl(ep, sourceName, skipAutoPlay) {
