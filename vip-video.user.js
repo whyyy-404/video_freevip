@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         🫧404小站 — 🎬VIP追剧神器 | 完全免费 | 支持多平台 | (电脑/手机/平板...自适应)
 // @namespace    https://scriptcat.org/zh-CN/users/162063
-// @version      3.7.4.6
+// @version      3.7.4.7
 // @description  ▶在线VIP视频解析工具 (电脑/手机/平板...自适应) | free | 支持多平台【爱奇艺】【腾讯视频】【优酷土豆】【芒果TV】【乐视视频】【哔哩哔哩】【搜狐视频】等常见平台。✨9条解析接口实测可用 ✨内嵌播放无广告 ✨智能切集追剧 ✨内嵌铺满原播放区 ✨一键自动解析  制作不易，有问题可加微信咨询：Why15236444193 [如果加微信未能及时回复，请多多包涵哈！]
 // @author       yyy404
 // @homepageURL  https://scriptcat.org/zh-CN/script-show-page/3299
@@ -339,6 +339,38 @@
                     } catch (e) { }
                 }
 
+
+                // ===== 3.7.4.7：监听视频播完 / 快到结尾 → 通知父页面自动下一集 =====
+                // 只在「解析接口」这条路走：父页面收到 vipParseEnded 后，
+                // 会按站点选择器找「当前集」，点它的 nextElementSibling。
+                try {
+                    let nextSent = false;
+                    const notifyEnded = () => {
+                        if (nextSent) return;
+                        nextSent = true;
+                        try { window.parent.postMessage({ type: 'vipParseEnded' }, '*'); } catch (err) { }
+                    };
+                    const bindVideo = () => {
+                        const v = document.querySelector('video');
+                        if (!v) return false;
+                        v.addEventListener('ended', notifyEnded);
+                        v.addEventListener('pause', () => {
+                            try {
+                                // 距结尾不到 5 秒就暂停，也算播完（有些站的 ended 不触发）
+                                if (v.duration && (v.currentTime - v.duration) > -5) notifyEnded();
+                            } catch (err) { }
+                        });
+                        return true;
+                    };
+                    if (!bindVideo()) {
+                        // 视频还没出来 → 每 500ms 找一次，最多试 30 秒
+                        let tries = 0;
+                        const t = setInterval(() => {
+                            tries++;
+                            if (bindVideo() || tries > 60) clearInterval(t);
+                        }, 500);
+                    }
+                } catch (err) { }
             };
 
             window.addEventListener('message', (ev) => {
@@ -3352,9 +3384,230 @@
         }
         return { host: document.body, inIframe: false };
     }
-    function showCollectNextCountdown() {
+
+    // ===== 解析接口的自动下一集（按站点找「当前集」→ 点下一集）=====
+    // 三种模式：
+    //   mode 'sibling'：找当前集元素 → 取 nextElementSibling（爱奇艺/优酷/腾讯）
+    //   mode 'sibling' + up：当前集标记在子元素上，先往上找 N 层父元素（芒果）
+    //   mode 'index'  ：网格布局，nextElementSibling 会跨行失效，改用「列表索引 +1」（B站）
+    //
+    // 各站实测依据：
+    //   爱奇艺 [class*="episode"][class*="laying"][class*="tem"] 命中 1 个（文本「7」），nextSib 文本「8」
+    //   优酷   a[class*=box-anthology-item][class*=active] → 父容器 box-anthology-items 有 18 项，nextSib 文本「VIP4」
+    //   芒果   [class*=number-selector__playing] 在 SPAN 上，父元素是 BUTTON.item，nextSib 文本「2」
+    //   腾讯   #mvp_pc_web_episode_list .episode-item.selected（页面上 selected 有 2 个，必须限定容器），
+    //          nextSib 的 data-video-idx=1、文本「2」
+    //   B站    [class*=EpisodeVirtualList_numberItem][class*=EpisodeVirtualList_activeNumber]，
+    //          父容器是 gridRow（每行 6 个），42 集，必须用索引否则跨行 nextSib 为 null
+    const EP_LIST_CONFIG = {
+        'www.iqiyi.com': {
+            mode: 'sibling',
+            current: [
+                '[class*="playingItem"]',
+                '[class*="episodeContent"] [class*="playingItem"]',
+                '[class*="tvgEpisode"] [class*="playingItem"]',
+                '[class*="episode"][class*="laying"][class*="tem"]'
+            ]
+        },
+        'v.youku.com': {
+            mode: 'sibling',
+            current: [
+                'a[class*=box-anthology-item][class*=active]',
+                '[class*=anthology-item][class*=active]',
+                '[class*=anthology] > [class*=anthology][class*=ctive]',
+                'div[class*=new-box] div[class*=new-title][class*=new-currentTitle]'
+            ]
+        },
+        'v.qq.com': {
+            mode: 'sibling',
+            scope: '#mvp_pc_web_episode_list',
+            current: [
+                '.episode-item.selected',
+                '[class*="episode"][class*="tem"][class*="elected"]'
+            ]
+        },
+        'www.mgtv.com': {
+            mode: 'sibling',
+            current: ['[class*=number-selector__playing]'],
+            up: 1
+        },
+        'www.bilibili.com': {
+            mode: 'index',
+            item: '[class*=EpisodeVirtualList_numberItem]',
+            current: [
+                '[class*=EpisodeVirtualList_activeNumber]',
+                '[class*=EpisodeVirtualList_numberItem][class*=active]',
+                '[class*=numberItem][class*=active]'
+            ]
+        },
+        'v.pptv.com': {
+            mode: 'sibling',
+            current: [
+                '.ep-numberlist .episode-index',
+                '.episode .episode-index',
+                'li.episode-index',
+                '[class*=ep-numberlist] li[class*=episode-index]'
+            ]
+        },
+        'tv.sohu.com': {
+            mode: 'sibling',
+            current: [
+                '.series-tab_pane li.on',
+                'li.pane-item.on',
+                '.j-list-page-wrap li.on',
+                '.j-list-wrap li.on',
+                'li[class*=pane-item][class*=on]'
+            ]
+        },
+        'www.le.com': {
+            mode: 'sibling',
+            current: [
+                '.juji_grid .cur',
+                '.juji_grid li.cur',
+                'li.j_block.cur',
+                '.column_body .cur'
+            ]
+        },
+        'www.acfun.cn': {
+            mode: 'sibling',
+            current: [
+                '.scroll-div li.active',
+                'li.single-p.active',
+                '.part-wrap li.active',
+                '.over-parts li.active',
+                'li[class*=single-p][class*=active]'
+            ]
+        },
+        'm.iqiyi.com': {
+            mode: 'byText',
+            item: ['.m-sliding-list .c-album-item']
+        },
+        'm.mgtv.com': {
+            mode: 'sibling',
+            current: ['.current']
+        }
+    };
+
+    // 依次尝试多个选择器，返回第一个命中的元素（4.4.4 起支持数组）
+    function pickFirstEl(selectors, scope) {
+        const list = Array.isArray(selectors) ? selectors : [selectors];
+        let root = document;
+        if (scope) {
+            root = document.querySelector(scope);
+            if (!root) return null;
+        }
+        for (let i = 0; i < list.length; i++) {
+            const s = list[i];
+            if (!s) continue;
+            try {
+                const el = root.querySelector(s);
+                if (el) return el;
+            } catch (e) { }
+        }
+        return null;
+    }
+
+    function findNextEpisodeByList() {
+        const cfg = EP_LIST_CONFIG[window.location.hostname];
+        if (!cfg) return null;
+        try {
+            // 按文本模式：从标题读出集数，再在列表里找文本等于该数字的项
+            // 手机版站点常常没有「当前集」高亮标记（如 m.iqiyi.com 的 album-current 全都带 hide），
+            // 只能靠标题里的集数反查列表位置。
+            if (cfg.mode === 'byText') {
+                const tCfg = EP_TITLE_CONFIG[window.location.hostname];
+                if (!tCfg || !tCfg.pattern) return null;
+                const tm = String(document.title || '').match(tCfg.pattern);
+                if (!tm) return null;
+                const epNum = parseInt(tm[1], 10);
+                if (!epNum) return null;
+                const itemSel = Array.isArray(cfg.item) ? cfg.item : [cfg.item];
+                let items = null;
+                for (let i = 0; i < itemSel.length; i++) {
+                    if (!itemSel[i]) continue;
+                    try {
+                        const n = document.querySelectorAll(itemSel[i]);
+                        if (n && n.length) { items = n; break; }
+                    } catch (e) { }
+                }
+                if (!items || !items.length) return null;
+                for (let i = 0; i < items.length; i++) {
+                    const txt = String(items[i].innerText || '').trim();
+                    if (parseInt(txt, 10) === epNum) {
+                        return items[i + 1] || null;
+                    }
+                }
+                return null;
+            }
+
+            // 索引模式：找当前项在列表里的位置，取下一项（网格布局必须用索引）
+            if (cfg.mode === 'index') {
+                const itemSel = Array.isArray(cfg.item) ? cfg.item : [cfg.item];
+                let items = null;
+                for (let i = 0; i < itemSel.length; i++) {
+                    if (!itemSel[i]) continue;
+                    try {
+                        const n = document.querySelectorAll(itemSel[i]);
+                        if (n && n.length) { items = n; break; }
+                    } catch (e) { }
+                }
+                if (!items || !items.length) return null;
+                const curSel = Array.isArray(cfg.current) ? cfg.current : [cfg.current];
+                for (let i = 0; i < items.length; i++) {
+                    for (let k = 0; k < curSel.length; k++) {
+                        if (!curSel[k]) continue;
+                        try {
+                            if (items[i].matches && items[i].matches(curSel[k])) {
+                                return items[i + 1] || null;   // 走到末尾就是最后一集
+                            }
+                            if (items[i].querySelector && items[i].querySelector(curSel[k])) {
+                                return items[i + 1] || null;
+                            }
+                        } catch (e) { }
+                    }
+                }
+                return null;
+            }
+
+            // sibling 模式：先定位当前集（多个备选依次试），必要时往上找父元素
+            let cur = pickFirstEl(cfg.current, cfg.scope);
+            if (!cur) return null;
+            const up = cfg.up || 0;
+            for (let k = 0; k < up; k++) {
+                if (cur.parentElement) cur = cur.parentElement;
+            }
+            const nx = cur.nextElementSibling;
+            if (!nx) return null;              // 已经是最后一集
+            return nx;
+        } catch (e) {
+            return null;
+        }
+    }
+
+    function playNextParseEpisode() {
+        const nx = findNextEpisodeByList();
+        if (!nx) {
+            vipToast('没找到下一集', '请手动切换（当前站点未适配，或已经是最后一集）', { icon: 'warning', ms: 3000 });
+            return false;
+        }
+        try {
+            nx.click();
+            return true;
+        } catch (e) {
+            vipToast('点击下一集失败', '请手动切换', { icon: 'warning', ms: 3000 });
+            return false;
+        }
+    }
+    function showCollectNextCountdown(mode) {
         if (!collectAutoNext) return;
-        if (!findNextCollectEpisode()) return;                // 已经是最后一集 → 不弹
+        // 3.7.4.7：mode = 'collect'（采集源，从我们自己的剧集列表找下一集）
+        //            mode = 'parse'（解析接口，从站点页面的剧集列表找当前集的下一个兄弟）
+        const isParse = (mode === 'parse');
+        if (isParse) {
+            if (!findNextEpisodeByList()) return;              // 页面上找不到下一集 → 不弹
+        } else {
+            if (!findNextCollectEpisode()) return;              // 已经是最后一集 → 不弹
+        }
         clearCollectNextCountdown();
         // 提示挂在播放器正中。样式保持无框（有边框和底色看着闷），
         // 靠多层文字阴影把字从任何画面上托出来。
@@ -3391,14 +3644,20 @@
             tick();
             if (left <= 0) {
                 clearCollectNextCountdown();
-                playNextCollectEpisode();
+                if (isParse) playNextParseEpisode();
+                else playNextCollectEpisode();
             }
         }, 1000);
     }
     // 播放器 iframe 的「播完」消息（见 buildPlayerHtml 里的 ended / video:ended）
     window.addEventListener('message', (e) => {
         if (!e || !e.data || e.data.type !== 'vipCollectEnded') return;
-        showCollectNextCountdown();
+        showCollectNextCountdown('collect');
+    });
+    // 3.7.4.7：解析接口 iframe 播完发来的消息（走「按站点找当前集的下一个兄弟」那条路）
+    window.addEventListener('message', (e) => {
+        if (!e || !e.data || e.data.type !== 'vipParseEnded') return;
+        showCollectNextCountdown('parse');
     });
     // 3.7.4.6：采集源拖动标签后，iframe 通过 postMessage 把百分比传回来存起来
     // （采集源是 about:blank 的 iframe，里面没有 GM API，所以只能这样存）
@@ -4772,6 +5031,8 @@ https://zzz/?jx= 弹窗"></textarea>
                             <label><input type="checkbox" id="desktop-url-chk"> 手机网址自动转电脑网址</label>
                             <label><input type="checkbox" id="ad-filter-chk"> 播放时过滤 m3u8 插播广告</label>
                             <label><input type="checkbox" id="force-zoom-chk"> 手机端网页允许双指缩放</label>
+                            <!-- 3.7.4.7：自动下一集现在解析接口 + 采集源都支持，从采集源面板挪到这里 -->
+                            <label><input type="checkbox" id="collect-auto-next-chk"> 自动下一集（解析接口 + 采集源）</label>
                         </div>
                     </div>
                     <div class="tab-content" id="collect-tab">
@@ -4783,7 +5044,6 @@ https://zzz/?jx= 弹窗"></textarea>
                             <button class="edit-toggle-btn" id="src_edit_toggle">✎ 编辑</button>
                         </div>
                         <div class="collect-filter-row">
-                            <label><input type="checkbox" id="collect-auto-next-chk"> 自动下一集</label>
                             <span class="collect-hint">点下方任一采集源即可搜索；改完剧名再点一次源即重搜</span>
                         </div>
                         <div class="collect-status" id="collect-status"></div>
