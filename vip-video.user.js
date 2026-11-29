@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         🫧404小站 — 🎬VIP追剧神器 | 完全免费 | 支持多平台 | (电脑/手机/平板...自适应)
 // @namespace    https://scriptcat.org/zh-CN/users/162063
-// @version      3.7.4.4
+// @version      3.7.4.5
 // @description  ▶在线VIP视频解析工具 (电脑/手机/平板...自适应) | free | 支持多平台【爱奇艺】【腾讯视频】【优酷土豆】【芒果TV】【乐视视频】【哔哩哔哩】【搜狐视频】等常见平台。✨9条解析接口实测可用 ✨内嵌播放无广告 ✨智能切集追剧 ✨内嵌铺满原播放区 ✨一键自动解析  制作不易，有问题可加微信咨询：Why15236444193 [如果加微信未能及时回复，请多多包涵哈！]
 // @author       yyy404
 // @homepageURL  https://scriptcat.org/zh-CN/script-show-page/3299
@@ -62,6 +62,84 @@
 (function() {
     'use strict';
 
+
+    // ===== 3.7.4.5：集数萌图（Moe-Counter 素材）=====
+    // 素材走 gcore CDN；加载失败时 img 自己隐藏，只剩文字，功能不丢。
+    const MOE_CDN = 'https://gcore.jsdelivr.net/gh/whyyy-404/icon@main/Collection/MoeCounter/';
+    const MOE_THEME_COLLECT = 'booru-lewd';   // 采集源用的主题
+    const MOE_THEME_PARSE = 'capoo-2';        // 解析接口用的主题
+    // 每个主题的图片格式不一样：booru-lewd 是 gif，capoo-2 是 png。
+    // 写死 .png 会让 booru-lewd 全部 404（实测过）。
+    const MOE_EXT = { 'booru-lewd': '.gif', 'capoo-2': '.png' };
+    // capoo-2 额外带 _start.png（鱼头）/ _end.png（鱼尾），拼起来才是一条完整的鱼。
+    const MOE_FRAME = { 'capoo-2': true };
+
+    // 主题 + 字符 → 图片地址。digit 可以是 '0'~'9'，也可以是 '_start' / '_end'。
+    function moeUrl(theme, digit) {
+        return MOE_CDN + theme + '/' + digit + (MOE_EXT[theme] || '.png');
+    }
+
+    // ===== 3.7.4.5：从页面读当前集数（兜底用）=====
+    // 只配验证过的站点；没配的站返回空串 → 不显示集数，避免显示错的。
+    // ===== 集数读取配置 =====
+    // mode: 'element' = 从页面某个元素的文本里读；'title' = 从 document.title 里读
+    // 各站文本形态：
+    //   爱奇艺  标题元素 [class*="webHead_title"] →「剧名 第N集 ...」
+    //   优酷 / 芒果 / B站  document.title →「剧名第N集 ...」
+    //   腾讯    document.title →「剧名_NN_电视剧 ...」（需去前导零）
+    //   PPTV / 乐视 只能从剧集列表里当前集的元素读
+    const EP_TITLE_CONFIG = {
+        'www.iqiyi.com': { mode: 'element', selector: ['[class*="webHead_title"]'], pattern: /第\s*(\d+)\s*集/ },
+        'v.youku.com': { mode: 'title', pattern: /第\s*(\d+)\s*集/ },
+        'www.mgtv.com': { mode: 'title', pattern: /第\s*(\d+)\s*集/ },
+        'www.bilibili.com': { mode: 'title', pattern: /第\s*(\d+)\s*集/ },
+        'v.qq.com': { mode: 'title', pattern: /_(\d+)_/ },
+        'v.pptv.com': { mode: 'element', selector: ['.ep-numberlist .episode-index', '.episode-index'], pattern: /(\d+)/ },
+        'tv.sohu.com': { mode: 'title', pattern: /第\s*(\d+)\s*集/ },
+        'www.le.com': { mode: 'element', selector: ['.juji_grid .cur'], pattern: /(\d+)/ },
+        'www.wasu.cn': { mode: 'element', selector: ['.cur', '[class*=current]'], pattern: /第\s*(\d+)\s*集/ },
+        'www.acfun.cn': { mode: 'title', pattern: /第\s*(\d+)\s*集/ },
+        'm.iqiyi.com': { mode: 'title', pattern: /第\s*(\d+)\s*集/ },
+        'm.mgtv.com': { mode: 'title', pattern: /第\s*(\d+)\s*集/ }
+    };
+
+    // 依次尝试多个选择器，返回第一个非空元素的文本（4.4.4 起支持数组）
+    function pickFirstText(selectors) {
+        const list = Array.isArray(selectors) ? selectors : [selectors];
+        for (let i = 0; i < list.length; i++) {
+            const s = list[i];
+            if (!s) continue;
+            try {
+                const el = document.querySelector(s);
+                if (!el) continue;
+                const t = String(el.textContent || '').trim();
+                if (t) return t;
+            } catch (e) { }
+        }
+        return '';
+    }
+
+    function readCurrentEpisode() {
+        try {
+            const cfg = EP_TITLE_CONFIG[window.location.hostname];
+            if (!cfg) return '';
+            let text = '';
+            if (cfg.mode === 'title') {
+                text = String(document.title || '');
+            } else {
+                // selector 可以是字符串，也可以是数组（多个备选按顺序试）
+                text = pickFirstText(cfg.selector);
+                if (!text) return '';
+            }
+            const m = text.match(cfg.pattern);
+            if (!m) return '';
+            // 去掉前导 0（腾讯的 _08_ → 8），但保留至少 1 位
+            const num = String(parseInt(m[1], 10) || '');
+            return num ? ('第' + num + '集') : '';
+        } catch (e) {
+            return '';
+        }
+    }
     // ===== 在 iframe 里只做一件事：注入 m3u8 广告过滤器 =====
     // 主脚本的 @match 是 *://*/*，脚本管理器会把它注入到每个 frame（含解析接口的跨域 iframe）。
     // 面板、按钮、菜单、URL 监听这些只能在顶层做，否则会在每个 frame 里重复一遍；
@@ -81,6 +159,106 @@
             }
         } catch (e) { }
 
+        // ===== 解析接口的集数萌图（建在 iframe 内部，全屏时也可见）=====
+        // 父页面发 vipEnableBadge 指令（带 ep / theme）→ 这里建萌图。
+        // 只在收到指令后才建，避免在跟播放无关的 iframe 里乱插东西。
+        // 注：3.7.4.4 曾在这里建「关闭按钮（×）」，因与第三方播放器自带按钮重叠，已整体移除。
+        try {
+            let badgeWanted = false;
+            let badgeBuilt = false;
+            let epLabel = '';        // 3.7.4.5：父页面传来的集数（形如「第12集」）
+            let epTheme = 'capoo-2'; // 3.7.4.5：萌图主题
+
+            const buildParseBadge = () => {
+                if (badgeBuilt || !badgeWanted) return;
+                if (document.getElementById('vip_parse_badge')) { badgeBuilt = true; return; }
+                if (!document.body) return;          // body 还没出现，等 MutationObserver 再来一次
+                // 没有集数就先不建，也不要锁死 badgeBuilt：
+                // 父页面第一次发消息时 COLLECT_STATE / readCurrentEpisode 可能还没拿到集数，
+                // 早锁的话后面补发的消息就全被丢了，萌图永远不出现。
+                if (!epLabel) return;
+                badgeBuilt = true;
+
+                // ===== 3.7.4.5：集数萌图（左侧、垂直居中偏下，图片在上文字在下）=====
+                // 父页面传了 ep 才建；没传（直接开解析接口、没从采集源选过集）就跳过，
+                // 避免显示一个不知真假的集数。
+                if (epLabel) {
+                    try {
+                        const badge = document.createElement('div');
+                        badge.id = 'vip_parse_badge';
+                        badge.style.cssText = 'position:fixed;left:24px;top:60%;'
+                            + 'z-index:2147483646;pointer-events:none;user-select:none;'
+                            + 'display:flex;flex-direction:column;align-items:flex-start;'
+                            + 'opacity:0;transition:opacity .2s linear;';
+
+                        const m = String(epLabel).match(/\d+/);
+                        const num = m ? m[0] : '';
+                        const frame = !!MOE_FRAME[epTheme];   // capoo-2 有鱼头鱼尾
+                        const IMG_CSS = 'style="height:48px;width:auto;display:block;'
+                            + 'filter:drop-shadow(0 2px 5px rgba(0,0,0,.8));"';
+                        const ONERR = 'onerror="this.style.display=\'none\'"';
+                        let h = '';
+                        if (num) {
+                            h += '<div style="display:flex;gap:2px;align-items:flex-end;">';
+                            if (frame) {
+                                h += '<img src="' + moeUrl(epTheme, '_start') + '" ' + IMG_CSS + ' ' + ONERR + '>';
+                            }
+                            for (let i = 0; i < num.length; i++) {
+                                h += '<img src="' + moeUrl(epTheme, num.charAt(i)) + '" ' + IMG_CSS + ' ' + ONERR + '>';
+                            }
+                            if (frame) {
+                                h += '<img src="' + moeUrl(epTheme, '_end') + '" ' + IMG_CSS + ' ' + ONERR + '>';
+                            }
+                            h += '</div>';
+                        }
+                        h += '<div style="font-size:14px;line-height:1;color:rgba(255,255,255,.92);'
+                            + 'text-shadow:0 2px 5px rgba(0,0,0,.85);margin-top:4px;">'
+                            + (num ? ('第' + num + '集') : String(epLabel)) + '</div>';
+                        badge.innerHTML = h;
+                        document.body.appendChild(badge);
+
+                        let badgeHideTimer = null;
+                        const showBadge = () => {
+                            clearTimeout(badgeHideTimer);
+                            badge.style.opacity = '1';
+                            badgeHideTimer = setTimeout(() => { badge.style.opacity = '0'; }, 3000);
+                        };
+                        document.addEventListener('mousemove', showBadge, { passive: true });
+                        document.addEventListener('touchstart', showBadge, { passive: true });
+                        showBadge();
+
+                        // 全屏时跟叉号一样搬进全屏元素内部
+                        const keepBadgeInFullscreen = () => {
+                            const fsEl = document.fullscreenElement || document.webkitFullscreenElement;
+                            if (fsEl) {
+                                if (!fsEl.contains(badge)) { try { fsEl.appendChild(badge); } catch (e) { } }
+                            } else if (badge.parentNode && badge.parentNode !== document.body) {
+                                try { document.body.appendChild(badge); } catch (e) { }
+                            }
+                        };
+                        document.addEventListener('fullscreenchange', keepBadgeInFullscreen);
+                        document.addEventListener('webkitfullscreenchange', keepBadgeInFullscreen);
+                    } catch (e) { }
+                }
+
+            };
+
+            window.addEventListener('message', (ev) => {
+                if (ev && ev.data && ev.data.type === 'vipEnableBadge') {
+                    badgeWanted = true;
+                    epLabel = String(ev.data.ep || '');            // 3.7.4.5：父页面带过来的集数
+                    epTheme = String(ev.data.theme || 'capoo-2');  // 3.7.4.5：萌图主题
+                    buildParseBadge();
+                }
+            });
+
+            if (!document.body) {
+                const obs = new MutationObserver(() => {
+                    if (document.body) { obs.disconnect(); buildParseBadge(); }
+                });
+                obs.observe(document.documentElement, { childList: true, subtree: true });
+            }
+        } catch (e) { }
 
         return;
     }
@@ -2110,7 +2288,7 @@
     const COLLECT_PLAYER_ALLOW = 'autoplay; fullscreen *; encrypted-media';
     // 自动下一集：默认开（用户定的），开关在采集源标签页
     const COLLECT_NEXT_KEY = 'collect_auto_next';
-    let collectAutoNext = GM_getValue(COLLECT_NEXT_KEY, true);
+    let collectAutoNext = GM_getValue(COLLECT_NEXT_KEY, false);
     // 采集源「有结果」按钮的配色（在「面板样式」里调）
     const HIT_COLOR_KEY = 'collect_hit_color';
     const HIT_ALPHA_KEY = 'collect_hit_alpha';
@@ -2699,6 +2877,48 @@
         return String(src || '').replace(/<\/script>/gi, '<\\/script>');
     }
 
+
+    // 「第12集」→「12」；取不到数字就返回空串
+    function extractEpDigits(label) {
+        const m = String(label == null ? '' : label).match(/\d+/);
+        return m ? m[0] : '';
+    }
+
+    // 生成「萌图 + 第N集」的 HTML。label 可以是「第12集」，也可以直接是「12」。
+    function buildEpBadgeHtml(label, theme) {
+        const num = extractEpDigits(label);
+        const text = num ? ('第' + num + '集') : String(label == null ? '' : label);
+        let imgs = '';
+        if (num) {
+            const frame = !!MOE_FRAME[theme];   // capoo-2 用鱼头鱼尾把数字夹起来
+            if (frame) {
+                imgs += '<img class="ep-moe-img" src="' + moeUrl(theme, '_start') + '" alt=""'
+                    + ' onerror="this.style.display=\'none\'">';
+            }
+            imgs += num.split('').map(function (d) {
+                return '<img class="ep-moe-img" src="' + moeUrl(theme, d) + '" alt="' + d + '"'
+                    + ' onerror="this.style.display=\'none\'">';
+            }).join('');
+            if (frame) {
+                imgs += '<img class="ep-moe-img" src="' + moeUrl(theme, '_end') + '" alt=""'
+                    + ' onerror="this.style.display=\'none\'">';
+            }
+        }
+        return '<div id="epBadge" class="ep-badge">'
+            + (imgs ? ('<div class="ep-moe-imgs">' + imgs + '</div>') : '')
+            + '<div class="ep-moe-text">' + escapeAttr(text) + '</div>'
+            + '</div>';
+    }
+
+    // 集数萌图的公共样式（采集源和解析接口共用）
+    const EP_BADGE_CSS = '.ep-badge{display:flex;flex-direction:column;align-items:flex-start;gap:4px;'
+        + 'pointer-events:none;user-select:none;}'
+        + '.ep-moe-imgs{display:flex;gap:2px;align-items:flex-end;}'
+        + '.ep-moe-img{height:48px;width:auto;display:block;'
+        + 'filter:drop-shadow(0 2px 5px rgba(0,0,0,.8));}'
+        + '.ep-moe-text{font-size:14px;line-height:1;color:rgba(255,255,255,.92);'
+        + 'text-shadow:0 2px 5px rgba(0,0,0,.85);}';
+
     // 生成播放器 iframe 的完整 HTML
     function buildPlayerHtml(videoUrl, mode, episodeTitle) {
         const hlsSrc = getPlayerLib('hlsJs');
@@ -2706,26 +2926,42 @@
         // 广告过滤器：必须在 hls.js 之前注入（它要劫持 XHR/fetch）
         const adSrc = adFilterEnabled ? getPlayerLib('m3u8Filter') : '';
         const urlJs = JSON.stringify(String(videoUrl || ''));
-        // 「剧名 第N集」浮层：必须建在播放器根节点里（.art-video-player / #wrap），
-        // 否则点全屏后只渲染全屏元素本身，浮层在它外面就看不见了。
-        const titleText = String(episodeTitle || '');
-        const hasTitle = !!titleText;
-        const titleJs = JSON.stringify(titleText);
+        // 3.7.4.5：集数萌图浮层（替代原来的「剧名 第N集」文字条）。
+        // 仍然必须建在播放器根节点里（.art-video-player / #wrap），否则全屏后看不见。
+        const epLabelText = String(episodeTitle || '');   // 形如「第12集」，也可能为空
+        const hasTitle = !!epLabelText;
+        const epBadgeHtml = buildEpBadgeHtml(epLabelText, MOE_THEME_COLLECT);
 
         // 浮层显隐：鼠标动就浮现，静止 3 秒淡出（跟爱奇艺一致）
         const overlayJs = hasTitle ? ('(function(){'
-            + 'var bar=document.getElementById("epTitle");'
-            + 'if(!bar)return;'
+            + 'var badge=document.getElementById("epBadge");'
+            + 'if(!badge)return;'
             + 'var hideTimer=null;'
             + 'function show(){'
             + 'clearTimeout(hideTimer);'
-            + 'bar.style.opacity="1";'
+            + 'badge.style.opacity="1";'
             + 'hideTimer=setTimeout(function(){'
-            + 'bar.style.opacity="0";'
+            + 'badge.style.opacity="0";'
             + '},3000);}'
             + 'document.addEventListener("mousemove",show,{passive:true});'
             + 'document.addEventListener("touchstart",show,{passive:true});'
-            + 'window.__vipUpdateTitle=function(t){bar.textContent=t;bar.title=t;};'
+            // 换集时原地重建 badge（图片和文字一起换）
+            + 'window.__vipUpdateTitle=function(t){'
+            + 'var el=document.getElementById("epBadge");if(!el)return;'
+            + 'var m=String(t).match(/\\d+/);var num=m?m[0]:"";'
+            + 'var h="";'
+            + 'var FR=' + (MOE_FRAME[MOE_THEME_COLLECT] ? '1' : '0') + ';'
+            + 'var BASE=' + JSON.stringify(MOE_CDN + MOE_THEME_COLLECT + '/') + ';'
+            + 'var EXT=' + JSON.stringify(MOE_EXT[MOE_THEME_COLLECT] || '.png') + ';'
+            + 'if(num){h+=\'<div class="ep-moe-imgs">\';'
+            + 'if(FR){h+=\'<img class="ep-moe-img" src="\'+BASE+\'_start\'+EXT+\'" onerror="this.style.display=&#39;none&#39;">\';}'
+            + 'for(var i=0;i<num.length;i++){'
+            + 'h+=\'<img class="ep-moe-img" src="\'+BASE+num.charAt(i)+EXT+\'" onerror="this.style.display=&#39;none&#39;">\';}'
+            + 'if(FR){h+=\'<img class="ep-moe-img" src="\'+BASE+\'_end\'+EXT+\'" onerror="this.style.display=&#39;none&#39;">\';}'
+            + 'h+=\'</div>\';}'
+            + 'h+=\'<div class="ep-moe-text">\'+(num?("第"+num+"集"):String(t))+\'</div>\';'
+            + 'el.innerHTML=h;'
+            + '};'
             // 初始露一次，让用户知道有这么个东西，然后自动淡出
             + 'show();'
             + '})();') : '';
@@ -2764,7 +3000,7 @@
             + '}},'
             + 'autoplay:true,muted:true,volume:1,'
             + 'pip:true,fullscreen:true,fullscreenWeb:true,'
-            + 'setting:true,playbackRate:true,aspectRatio:true,hotkey:true,screenshot:false,'
+            + 'setting:true,playbackRate:true,aspectRatio:true,hotkey:true,screenshot:true,'
             + 'theme:"#23ade5",lang:"zh-cn",'
             + 'moreVideoAttr:{playsinline:true,"webkit-playsinline":true,preload:"auto"},'
             + 'miniProgressBar:true'
@@ -2774,9 +3010,9 @@
             + 'ap.on("video:ended",function(){try{parent.postMessage({type:"vipCollectEnded"},"*");}catch(e){}});'
             // 把浮层搬到播放器根节点里 —— 点全屏时全屏的就是这个节点，
             // 建在它外面的东西全屏后都会被裁掉。
-            + (hasTitle ? ('var _bar=document.getElementById("epTitle");'
+            + (hasTitle ? ('var _badge=document.getElementById("epBadge");'
                 + 'var _root=(ap.template&&ap.template.$player)||document.getElementById("wrap");'
-                + 'if(_bar&&_root){_root.appendChild(_bar);}') : '')
+                + 'if(_badge&&_root){_root.appendChild(_badge);}') : '')
             + '})();';
 
         return '<!DOCTYPE html><html><head><meta charset="utf-8">'
@@ -2784,21 +3020,15 @@
             + '<style>html,body{margin:0;padding:0;width:100%;height:100%;overflow:hidden;background:#000;}'
             + '#wrap{width:100%;height:100%;}'
             + '.err{color:#ff8080;font:12px/1.6 sans-serif;padding:12px;}'
-            // 浮层样式照爱奇艺：24px 白字、52px 高。爱奇艺原版是纯透明，
-            // 但实测在浅色画面上白字基本看不见，所以这里压一层更实的渐变，保证任何画面都读得出来。
-            + '#epTitle{position:absolute;top:0;left:0;right:0;height:52px;'
-            + 'padding:20px 56px 0 32px;box-sizing:border-box;'
-            + 'background:linear-gradient(180deg,rgba(0,0,0,.82) 0%,rgba(0,0,0,.45) 58%,rgba(0,0,0,0) 100%);'
-            + 'color:#fff;font-size:24px;font-weight:400;line-height:32px;'
-            + 'font-family:Harmony_Regular,"PingFang SC","Microsoft YaHei",sans-serif;'
-            + 'white-space:nowrap;overflow:hidden;text-overflow:ellipsis;'
-            + 'text-shadow:0 2px 6px rgba(0,0,0,.9),0 0 2px rgba(0,0,0,.95);'
-            + 'z-index:9999;pointer-events:none;opacity:0;transition:opacity .2s linear;}'
+            // 3.7.4.5：集数萌图浮层 —— 左侧、垂直居中偏下（图片在上、文字在下）。
+            // 定位由 #epBadge 管，内部布局由 .ep-badge 管（EP_BADGE_CSS 里已定义）。
+            + '#epBadge{position:absolute;left:24px;top:60%;'
+            + 'z-index:9999;opacity:0;transition:opacity .2s linear;}'
+            + EP_BADGE_CSS
             + '</style>'
             + '</head><body><div id="wrap"></div>'
-            + (hasTitle ? ('<div id="epTitle"></div>'
-                + '<script>' + escapeInlineScript('document.getElementById("epTitle").textContent=' + titleJs + ';'
-                    + 'document.getElementById("epTitle").title=' + titleJs + ';' + overlayJs) + '<\/script>') : '')
+            + (hasTitle ? (epBadgeHtml
+                + '<script>' + escapeInlineScript(overlayJs) + '<\/script>') : '')
             + (adSrc ? '<script>' + escapeInlineScript(adSrc) + '<\/script>' : '')
             + '<script>' + escapeInlineScript(hlsSrc) + '<\/script>'
             + (artSrc ? '<script>' + escapeInlineScript(artSrc) + '<\/script>' : '')
@@ -2844,8 +3074,9 @@
     function playCollectInPage(m3u8Url) {
         if (!m3u8Url) return;
         // 「剧名 第N集」：采集源才有剧集信息，接口解析拿不到
+        // 3.7.4.5：只传集数（如「第12集」），不再拼剧名
         const epTitle = (COLLECT_STATE.current && COLLECT_STATE.lastEp)
-            ? (String(COLLECT_STATE.current.name || '') + ' ' + String(COLLECT_STATE.lastEp.label || '')).trim()
+            ? String(COLLECT_STATE.lastEp.label || '').trim()
             : '';
         const html = buildPlayerHtml(m3u8Url, collectPlayerMode, epTitle);
         playVideo({ name: '采集源', url: '' }, true, null, html, () => playCollectFloat(html));
@@ -2945,7 +3176,7 @@
             try {
                 const iwin = epTitleFrame.contentWindow;
                 if (iwin && typeof iwin.__vipUpdateTitle === 'function') {
-                    iwin.__vipUpdateTitle((String((cur && cur.name) || '') + ' ' + String(next.label || '')).trim());
+                    iwin.__vipUpdateTitle(String(next.label || '').trim());
                 }
             } catch (e) { }
         }
@@ -5444,6 +5675,32 @@ https://zzz/?jx= 弹窗"></textarea>
                 applyInlineStyles(iframeWrapper, frameLayout.wrapperStyles);
 
                 const iframe = document.createElement('iframe');
+
+                // 解析接口的集数萌图：就绪后发 vipEnableBadge 指令（带集数 / 主题），
+                // 由 iframe 内部自己建萌图 —— 建在 iframe 里才能在全屏时也看得见。
+                // ⚠️ load 监听必须在设 src 之前挂上，否则首次导航的 load 会漏掉。
+                if (!playerHtml) {
+
+                    const notifyFrame = () => {
+                        // 3.7.4.5：把当前集数一并带过去，让 iframe 内部渲染集数萌图。
+                        // 优先用采集源选过的那一集（lastEp）；没有就去页面读（readCurrentEpisode）。
+                        // 两样都拿不到就传空串，iframe 侧不建萌图 —— 宁可不显示，也不显示错的。
+                        const epLabel = (COLLECT_STATE.lastEp && COLLECT_STATE.lastEp.label)
+                            ? String(COLLECT_STATE.lastEp.label)
+                            : readCurrentEpisode();
+                        try {
+                            iframe.contentWindow.postMessage({
+                                type: 'vipEnableBadge',
+                                ep: epLabel,
+                                theme: MOE_THEME_PARSE
+                            }, '*');
+                        } catch (e) { }
+                    };
+                    iframe.addEventListener('load', notifyFrame);
+                    // 有些解析页会二次跳转，load 之后萌图才该出现 —— 再补两次兜底
+                    setTimeout(notifyFrame, 800);
+                    setTimeout(notifyFrame, 2500);
+                }
 
                 if (playerHtml) {
                     iframe.setAttribute('sandbox', COLLECT_PLAYER_SANDBOX);
