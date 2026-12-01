@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         🫧404小站 — 🎬M3U8 广告过滤器
 // @namespace    https://github.com/whyyy-404/video_freevip
-// @version      1.0.6
+// @version      1.0.7
 // @description  拦截 m3u8 播放列表，删除插播广告片段（7 种删除策略 + 2 种修复）
 // @author       yyy404
 // @match        *://*/*
@@ -235,6 +235,11 @@
                 while (i < lines.length) {
                     var t = lines[i].trim();
                     if (t === '') { removedLines++; i++; continue; }
+
+                    // 播放列表结束标记：到此为止，不要再往下删。
+                    // 广告段正好落在文件末尾时，后面没有「DISCONTINUITY + EXTINF」收尾，
+                    // 不加这一行会把 #EXT-X-ENDLIST 一起吃掉，播放器可能认为流没结束。
+                    if (/^#EXT-X-ENDLIST/i.test(t)) break;
 
                     // 关键判断：遇到 DISCONTINUITY 时，看它后面是不是 #EXTINF
                     if (/^#EXT-X-DISCONTINUITY/i.test(t)) {
@@ -1340,7 +1345,7 @@
      * ====================================================================== */
 
     window.__M3U8F__ = {
-        version: '1.0.5',
+        version: '1.0.7',
 
         // 纯函数，可单独测试
         isM3U8: isM3U8,
@@ -1385,5 +1390,5 @@
         }
     };
 
-    log('已加载 v1.0.5（XHR + fetch 劫持已就绪）');
+    log('已加载 v1.0.7（XHR + fetch 劫持已就绪）');
 })();
