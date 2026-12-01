@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         🫧404小站 — 🎬VIP追剧神器 | 完全免费 | 支持多平台 | (电脑/手机/平板...自适应)
 // @namespace    https://scriptcat.org/zh-CN/users/162063
-// @version      3.7.4.8
+// @version      3.7.4.9
 // @description  ▶在线VIP视频解析工具 (电脑/手机/平板...自适应) | free | 支持多平台【爱奇艺】【腾讯视频】【优酷土豆】【芒果TV】【乐视视频】【哔哩哔哩】【搜狐视频】等常见平台。✨9条解析接口实测可用 ✨内嵌播放无广告 ✨智能切集追剧 ✨内嵌铺满原播放区 ✨一键自动解析  制作不易，有问题可加微信咨询：Why15236444193 [如果加微信未能及时回复，请多多包涵哈！]
 // @author       yyy404
 // @homepageURL  https://scriptcat.org/zh-CN/script-show-page/3299
@@ -195,6 +195,15 @@
             let badgeBuilt = false;
             let epLabel = '';        // 3.7.4.5：父页面传来的集数（形如「第12集」）
             let epTheme = 'capoo-2'; // 3.7.4.5：萌图主题
+            // 3.7.4.9：片头片尾跳过。秒数由父页面在 vipEnableBadge 消息里带过来。
+            let skipIntroSec = 0;
+            let skipOutroSec = 0;
+            let skipTimer = null;
+            let skipIntroDone = false;
+            let skipOutroSent = false;
+            let skipLastT = 0;
+            // buildParseBadge 里会给它赋值：换集时用它把「播完只通知一次」的标记复位
+            let parseResetEnded = null;
 
             const buildParseBadge = () => {
                 if (badgeBuilt || !badgeWanted) return;
@@ -350,6 +359,9 @@
                         nextSent = true;
                         try { window.parent.postMessage({ type: 'vipParseEnded' }, '*'); } catch (err) { }
                     };
+                    // 3.7.4.9：站点原地换集不会重跑 buildParseBadge，nextSent 会一直是 true，
+                    // 第二集起就再也通知不出去了。把这个复位入口交给下面的片头片尾逻辑。
+                    parseResetEnded = () => { nextSent = false; };
                     const bindVideo = () => {
                         const v = document.querySelector('video');
                         if (!v) return false;
@@ -373,12 +385,108 @@
                 } catch (err) { }
             };
 
+            // ===== 3.7.4.9：片头片尾跳过（解析接口这一侧）=====
+            // 规则和采集源完全一致：
+            //   片头：一开播就直接跳到 intro 秒，不弹按钮。
+            //   片尾：播到「剩余 = outro」时把画面推到末尾（duration - 0.2）并继续播放，
+            //         让站点播放器自然走到结尾触发 ended —— 播完通知由上面那段 3.7.4.7
+            //         的 ended 监听负责，这里【不发任何消息】，避免重复触发。
+            //         跳不跳下一集仍然由父页面的「自动下一集」决定，关着就停在结尾。
+            //   换集：进度从 10 秒以后跳回 2 秒以内就当作换了一集：片头片尾标记复位，
+            //         同时把「播完只通知一次」的标记也复位。
+            //   seek 前查 seekable：直播流（seekable 为空）不动；
+            //   目标超出 seekable 上界也不动 —— 有些站的可 seek 范围不含末尾，硬跳会卡住。
+            function skipPickVideo() {
+                try { return document.querySelector('video'); } catch (e) { return null; }
+            }
+            function skipSeekTo(v, n) {
+                if (!v || !v.seekable || !v.seekable.length) return false;
+                try {
+                    const end = v.seekable.end(v.seekable.length - 1);
+                    if (isFinite(end) && n > end + 1) return false;
+                    v.currentTime = n;
+                    return true;
+                } catch (e) { }
+                return false;
+            }
+            // 角落小字提示：跟采集源那边长得一样。这里也是画在 iframe 里，
+            // 全屏时（全屏元素是 iframe 内容）同样看得见。
+            function skipTip(kind) {
+                try {
+                    const old = document.getElementById('vipSkipTip');
+                    if (old && old.parentNode) old.parentNode.removeChild(old);
+                    const el = document.createElement('div');
+                    el.id = 'vipSkipTip';
+                    el.style.cssText = 'position:fixed;left:6%;bottom:13%;z-index:2147483645;'
+                        + 'color:#fff;font-size:13px;line-height:1.5;font-family:inherit;'
+                        + 'background:rgba(0,0,0,.55);padding:4px 10px;border-radius:4px;'
+                        + 'pointer-events:none;opacity:0;transition:opacity .3s linear;'
+                        + 'text-shadow:0 1px 2px rgba(0,0,0,.9);white-space:nowrap;';
+                    const a = document.createElement('a');
+                    a.href = 'https://scriptcat.org/zh-CN/users/162063';
+                    a.target = '_blank';
+                    a.rel = 'noopener';
+                    a.textContent = 'yyy404';
+                    a.style.cssText = 'color:#7dd3fc;text-decoration:none;pointer-events:auto;';
+                    el.appendChild(a);
+                    el.appendChild(document.createTextNode(' 已帮您跳过' + kind));
+                    (document.body || document.documentElement).appendChild(el);
+                    setTimeout(() => { el.style.opacity = '1'; }, 30);
+                    setTimeout(() => { el.style.opacity = '0'; }, 2000);
+                    setTimeout(() => { try { el.remove(); } catch (e) { } }, 2400);
+                } catch (e) { }
+            }
+            function skipTick() {
+                if (skipIntroSec <= 0 && skipOutroSec <= 0) return;
+                const v = skipPickVideo();
+                if (!v) return;
+                const t = Number(v.currentTime) || 0;
+                const d = Number(v.duration) || 0;
+                const durOk = isFinite(d) && d > 0;
+                // 换集：进度从远处跳回开头
+                if (t < 2 && skipLastT > 10) {
+                    skipIntroDone = false;
+                    skipOutroSent = false;
+                    try { if (typeof parseResetEnded === 'function') parseResetEnded(); } catch (e) { }
+                }
+                skipLastT = t;
+                // 片头：直接跳。intro 超过视频长度就直接标记完成，免得每 500ms 白试一次
+                if (skipIntroSec > 0 && !skipIntroDone) {
+                    if (t >= skipIntroSec || (durOk && skipIntroSec >= d)) {
+                        skipIntroDone = true;
+                    } else if (t > 0.3) {
+                        if (skipSeekTo(v, skipIntroSec)) { skipIntroDone = true; skipTip('片头'); }
+                    }
+                }
+                // 片尾：推到末尾。durOk 把直播流（Infinity）和未加载（0）都排除了；
+                // d > outro 保证「片尾秒数 >= 视频长度」这种设置不会一开播就跳。
+                if (skipOutroSec > 0 && !skipOutroSent && durOk && d > skipOutroSec) {
+                    if (t >= 1 && t >= (d - skipOutroSec)) {
+                        const tgt = d - 0.2;
+                        if (tgt > t && skipSeekTo(v, tgt)) {
+                            skipOutroSent = true;
+                            try { v.play(); } catch (e) { }
+                            skipTip('片尾');
+                        }
+                    }
+                }
+            }
+            function skipStart(intro, outro) {
+                skipIntroSec = Math.max(0, Number(intro) || 0);
+                skipOutroSec = Math.max(0, Number(outro) || 0);
+                if (skipTimer) return;                              // 只启动一次
+                if (skipIntroSec <= 0 && skipOutroSec <= 0) return;
+                skipTimer = setInterval(skipTick, 500);
+            }
+
             window.addEventListener('message', (ev) => {
                 if (ev && ev.data && ev.data.type === 'vipEnableBadge') {
                     badgeWanted = true;
                     epLabel = String(ev.data.ep || '');            // 3.7.4.5：父页面带过来的集数
                     epTheme = String(ev.data.theme || 'capoo-2');  // 3.7.4.5：萌图主题
                     buildParseBadge();
+                    // 3.7.4.9：片头片尾（父页面带过来的秒数，0 = 关）
+                    try { skipStart(ev.data.intro, ev.data.outro); } catch (e) { }
                 }
             });
 
@@ -6277,7 +6385,10 @@ https://zzz/?jx= 弹窗"></textarea>
                             iframe.contentWindow.postMessage({
                                 type: 'vipEnableBadge',
                                 ep: epLabel,
-                                theme: MOE_THEME_PARSE
+                                theme: MOE_THEME_PARSE,
+                                // 3.7.4.9：片头片尾秒数（0 = 关），由 iframe 内部自己执行
+                                intro: skipIntroSec,
+                                outro: skipOutroSec
                             }, '*');
                         } catch (e) { }
                     };
