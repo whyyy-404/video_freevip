@@ -9,7 +9,7 @@
 **多接口智能解析 · 自动下一集 · 去除插播广告 · 长期维护更新 · 完全免费**
 
 [![GitHub Stars](https://img.shields.io/github/stars/whyyy-404/video_freevip?style=flat&logo=github&label=Stars&color=f5c518)](https://github.com/whyyy-404/video_freevip/stargazers)
-[![License: GPL-3.0](https://img.shields.io/badge/License-GPL--3.0-1f6feb.svg)](https://www.gnu.org/licenses/gpl-3.0.txt)
+[![License: All Rights Reserved](https://img.shields.io/badge/License-All%20Rights%20Reserved-red.svg)](https://github.com/whyyy-404/video_freevip/blob/main/LICENSE)
 [![脚本猫](https://img.shields.io/badge/%E8%84%9A%E6%9C%AC%E7%8C%AB-%E7%82%B9%E5%87%BB%E5%AE%89%E8%A3%85-2ea44f)](https://scriptcat.org/zh-CN/script-show-page/3299)
 [![Greasy Fork](https://img.shields.io/badge/Greasy%20Fork-%E7%82%B9%E5%87%BB%E5%AE%89%E8%A3%85-2ea44f)](https://greasyfork.org/zh-CN/scripts/531324)
 [![GitHub Forks](https://img.shields.io/github/forks/whyyy-404/video_freevip?style=flat&logo=github&label=Forks&color=0969da)](https://github.com/whyyy-404/video_freevip/network/members)
@@ -68,7 +68,7 @@
 | 文件 | 内容 |
 | --- | --- |
 | [vip-video.user.js](https://github.com/whyyy-404/video_freevip/blob/main/vip-video.user.js) | 主脚本：VIP 解析 + 采集源 + 导航 + 自动下一集。**已内嵌** [M3u8Filter.user.js](https://github.com/whyyy-404/video_freevip/blob/main/M3u8Filter.user.js)，采集源播放和解析接口播放**都生效** |
-| [M3u8Filter.user.js](https://github.com/whyyy-404/video_freevip/blob/main/M3u8Filter.user.js) | M3U8 广告过滤器脚本：6 种删除策略 + 2 种修复。**独立脚本**，`@match *://*/*` 且无 `@noframes`，装了就自动注入所有页面和 iframe。主脚本已内嵌，一般不需要单独装；接口站点有严格 CSP 时可用它兜底 |
+| [M3u8Filter.user.js](https://github.com/whyyy-404/video_freevip/blob/main/M3u8Filter.user.js) | M3U8 广告过滤器脚本：7 种删除策略 + 2 种修复。**独立脚本**，`@match *://*/*` 且无 `@noframes`，装了就自动注入所有页面和 iframe。主脚本已内嵌，一般不需要单独装；接口站点有严格 CSP 时可用它兜底 |
 | [README.md](https://github.com/whyyy-404/video_freevip/blob/main/README.md) | 项目介绍、快速开始、常见问题（本文件）|
 | [M3u8Filter-README.md](https://github.com/whyyy-404/video_freevip/blob/main/M3u8Filter-README.md) | M3U8 过滤器脚本的完整说明 |
 
@@ -80,12 +80,13 @@
 
 - **20 条实测解析接口**：内嵌 / 弹窗双模式，随点随换
 - **53 条采集源**：按剧名搜片，剧集按线路分组，页内直接播放
-- **自动追剧，自动下一集**：设好默认接口，打开视频自动解析；采集源播放自动下一集
+- **自动追剧，自动下一集**：设好默认接口，打开视频自动解析；**解析接口和采集源都支持自动下一集**
 - **一键搜全部**：并发搜所有采集源，有结果的按钮实时变绿并显示命中数
 - **编辑模式**：勾选删掉用不上的解析接口（可恢复），勾选决定「一键搜」搜哪些采集源
 - **去除插播广告**：M3U8 过滤器自动删除广告片段（采集源播放 + 解析接口播放都生效）
+- **片头片尾跳过**：设定秒数后自动跳过片头、自动推到片尾，跳不跳下一集由「自动下一集」决定
 - **多条站点导航**：同色 = 同一家，一键直达
-- **各大平台**：爱奇艺 / 腾讯 / 优酷 / 芒果 / B站 / 搜狐 / 乐视
+- **各大平台**：爱奇艺 / 腾讯 / 优酷 / 芒果 / B站 / 搜狐 / 乐视 / PPTV / AcFun / 华数
 - **移动端自适应**：手机 / 平板自动适配 16:9 播放比例，点浮标即可开关面板
 - **完全自定义**：批量添加自定义接口、面板样式（颜色宽度等等）、快捷键
 
@@ -377,7 +378,7 @@
 本脚本在其基础上所做的工作：
 
 - **采集源清单**：逐条实测、剔除失效条目、按可用性重新分组，补充搜索 / 代理兜底 / 两步型取数逻辑
-- **[M3U8 广告过滤](https://github.com/whyyy-404/video_freevip/blob/main/M3u8Filter.user.js)**：改用逐行解析、补充 ppvod 标记识别、增加日志与可测试接口。
+- **[M3U8 广告过滤](https://github.com/whyyy-404/video_freevip/blob/main/M3u8Filter.user.js)**：为独立实现，未复制其源代码，仅在填充值特征识别、路径前缀分组等算法思路上有所参考；在此基础上补充了广告标记识别、重复广告块检测、EXTINF/TS 配对修复等原创策略，并改用逐行解析、增加日志与可测试接口。
   它有两种用法 —— ① 主脚本已内嵌，采集源播放和解析接口播放都自动生效，不用额外装；
   ② 接口站点有严格 CSP 挡住内联脚本时，把 [M3u8Filter.user.js](https://github.com/whyyy-404/video_freevip/blob/main/M3u8Filter.user.js) 单独装一遍兜底
   （脚本管理器的注入走扩展通道，不受 CSP 限制），详见 [M3u8Filter-README.md](https://github.com/whyyy-404/video_freevip/blob/main/M3u8Filter-README.md)
@@ -390,13 +391,19 @@
 ---
 ## 📄 开源协议 (License)
 
-本项目采用 [GPL License](https://www.gnu.org/licenses/gpl-3.0.txt) 开源协议。
+本项目**保留所有权利（All Rights Reserved）**。
 
-- 保留原作者的版权声明；
-- 衍生作品必须继续以 GPL-3.0 发布；
-- 分发时需提供源代码或明确的获取方式；
-- 对修改内容进行必要说明；
-- 不得移除或篡改原许可信息。
+未经作者书面许可，禁止复制、修改、分发本脚本任何部分。
+
+- 禁止复制、拷贝、镜像、转载本作品的任何部分；
+- 禁止修改、改编、演绎，或基于本作品创作衍生作品；
+- 禁止分发、发布、上架、二次上传；
+- 禁止用于商业用途、收费服务、广告变现；
+- 禁止移除或篡改作者署名、版权声明、来源链接。
+
+完整条款见 [LICENSE](https://github.com/whyyy-404/video_freevip/blob/main/LICENSE)。
+
+如需授权，请通过 [脚本猫主页](https://scriptcat.org/zh-CN/users/162063) 或 [Issue](https://github.com/whyyy-404/video_freevip/issues) 联系作者。
 
 ## ⭐ Star History
 

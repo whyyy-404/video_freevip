@@ -33,5 +33,5 @@
 - `vip-video.user.js`：脚本本体
 - `README.md`：项目说明
 - `CONTRIBUTING.md`：贡献指南（本文件）
-- `LICENSE`：GPL-3.0 开源协议
+- `LICENSE`：保留所有权利（All Rights Reserved）
 - `.github/`：Issue 模板、PR 模板、自动化流程

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         🫧404小站 — 🎬M3U8 广告过滤器
 // @namespace    https://github.com/whyyy-404/video_freevip
-// @version      1.0.5
+// @version      1.0.6
 // @description  拦截 m3u8 播放列表，删除插播广告片段（7 种删除策略 + 2 种修复）
 // @author       yyy404
 // @match        *://*/*
@@ -42,7 +42,7 @@
 // @run-at       document-start
 // @homepageURL  https://github.com/whyyy-404/video_freevip
 // @supportURL   https://github.com/whyyy-404/video_freevip/issues
-// @license      GPL-3.0
+// @license      未经作者书面许可，禁止复制、修改、分发本脚本任何部分，保留所有权利
 // @icon         https://gcore.jsdelivr.net/gh/whyyy-404/icon@main/Collection/Cartoon/bear-beat.gif
 // ==/UserScript==
 
