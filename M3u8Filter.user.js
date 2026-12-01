@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         🫧404小站 — 🎬M3U8 广告过滤器
 // @namespace    https://github.com/whyyy-404/video_freevip
-// @version      1.0.7
+// @version      1.0.8
 // @description  拦截 m3u8 播放列表，删除插播广告片段（7 种删除策略 + 2 种修复）
 // @author       yyy404
 // @match        *://*/*
@@ -1344,8 +1344,30 @@
      *  第三部分：对外接口
      * ====================================================================== */
 
+    // 读自己的版本号，只有文件头的 @version 一个来源，正文不再写死。
+    // 两种加载方式：
+    //   ① 独立安装（脚本管理器直接跑）→ 有 GM API，读 GM_info.script.version
+    //   ② 被主脚本用 GM_getResourceText 取全文、塞进 <script> 内联执行 → 没有 GM API，
+    //      但自己那段文本里就带着 // @version 那一行，从 document.currentScript 扒出来
+    function readSelfVersion() {
+        try {
+            if (typeof GM_info !== 'undefined' && GM_info && GM_info.script && GM_info.script.version) {
+                return String(GM_info.script.version);
+            }
+        } catch (e) { }
+        try {
+            var el = document.currentScript;
+            if (el && el.textContent) {
+                var m = el.textContent.match(/@version\s+([0-9][0-9.]*)/);
+                if (m) return m[1];
+            }
+        } catch (e) { }
+        return '?';
+    }
+    var SELF_VERSION = readSelfVersion();
+
     window.__M3U8F__ = {
-        version: '1.0.7',
+        version: SELF_VERSION,
 
         // 纯函数，可单独测试
         isM3U8: isM3U8,
@@ -1390,5 +1412,5 @@
         }
     };
 
-    log('已加载 v1.0.7（XHR + fetch 劫持已就绪）');
+    log('已加载 v' + SELF_VERSION + '（XHR + fetch 劫持已就绪）');
 })();
