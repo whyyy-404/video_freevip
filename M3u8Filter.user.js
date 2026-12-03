@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         🫧404小站 — 🎬M3U8 广告过滤器
 // @namespace    https://github.com/whyyy-404/video_freevip
-// @version      1.0.8
+// @version      1.0.9
 // @description  拦截 m3u8 播放列表，删除插播广告片段（7 种删除策略 + 2 种修复）
 // @author       yyy404
 // @match        *://*/*
@@ -152,13 +152,18 @@
             var m = line.match(/#EXTINF\s*:\s*([\d.]+)/i);
             var dur = m ? parseFloat(m[1]) : 0;
 
-            // 下一行是地址（可能空行，跳过）
+            // 往后找真正的分片地址。中间可能夹着空行和各种 #EXT-X-* 标签
+            // （BYTERANGE / GAP / PROGRAM-DATE-TIME / CUE-OUT 等），一律跳过，
+            // 只认第一个不是空行也不是标签的行。
             var j = i + 1;
-            while (j < lines.length && lines[j].trim() === '') j++;
-            if (j >= lines.length) break;
-
-            var url = lines[j].trim();
-            if (!url || url.charAt(0) === '#') continue;
+            var url = '';
+            while (j < lines.length) {
+                var cand = lines[j].trim();
+                if (cand === '' || cand.charAt(0) === '#') { j++; continue; }
+                url = cand;
+                break;
+            }
+            if (!url) break;
 
             segs.push({
                 lineIdx: i,
@@ -358,8 +363,10 @@
         var lines = text.split(/\r?\n/);
         var deleteLineSet = {};
         toDelete.forEach(function (s) {
-            deleteLineSet[s.lineIdx] = true;      // #EXTINF 行
-            deleteLineSet[s.urlLineIdx] = true;   // url 行
+            // 从 #EXTINF 行删到地址行（两端都删）。中间可能夹着 BYTERANGE / GAP
+            // 这类属于该片段自己的标签，一并删掉；否则它们会残留在原位，
+            // 被播放器当成下一个片段的属性，导致读错数据。
+            for (var pos = s.lineIdx; pos <= s.urlLineIdx; pos++) deleteLineSet[pos] = true;
         });
 
         var out = [];
@@ -652,8 +659,8 @@
 
         var del = {};
         unsigned.forEach(function (sg) {
-            del[sg.lineIdx] = true;
-            del[sg.urlLineIdx] = true;
+            // 从 #EXTINF 行删到地址行（两端都删），中间的片段级标签一并清掉
+            for (var pos = sg.lineIdx; pos <= sg.urlLineIdx; pos++) del[pos] = true;
         });
 
         var lines = text.split(/\r?\n/);
@@ -732,8 +739,8 @@
         // 执行删除
         var del = {};
         groups[shorter.prefix].segs.forEach(function (sg) {
-            del[sg.lineIdx] = true;
-            del[sg.urlLineIdx] = true;
+            // 从 #EXTINF 行删到地址行（两端都删），中间的片段级标签一并清掉
+            for (var pos = sg.lineIdx; pos <= sg.urlLineIdx; pos++) del[pos] = true;
         });
 
         var lines = text.split(/\r?\n/);
@@ -809,8 +816,8 @@
 
         var del = {};
         toDelete.forEach(function (sg) {
-            del[sg.lineIdx] = true;
-            del[sg.urlLineIdx] = true;
+            // 从 #EXTINF 行删到地址行（两端都删），中间的片段级标签一并清掉
+            for (var pos = sg.lineIdx; pos <= sg.urlLineIdx; pos++) del[pos] = true;
         });
 
         var out = [];
@@ -878,8 +885,8 @@
 
         var del = {};
         toDelete.forEach(function (sg) {
-            del[sg.lineIdx] = true;
-            del[sg.urlLineIdx] = true;
+            // 从 #EXTINF 行删到地址行（两端都删），中间的片段级标签一并清掉
+            for (var pos = sg.lineIdx; pos <= sg.urlLineIdx; pos++) del[pos] = true;
         });
 
         var out = [];
