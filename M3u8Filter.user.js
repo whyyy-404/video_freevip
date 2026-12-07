@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         🫧404小站 — 🎬M3U8 广告过滤器
 // @namespace    https://github.com/whyyy-404/video_freevip
-// @version      1.0.9
+// @version      1.1.0
 // @description  拦截 m3u8 播放列表，删除插播广告片段（7 种删除策略 + 2 种修复）
 // @author       yyy404
 // @match        *://*/*
@@ -18,11 +18,15 @@
 // @exclude      *://*.tudou.com/*
 // @exclude      *://*.miguvideo.com/*
 // @exclude      *://*.wasu.cn/*
+// @exclude      *://*.1905.com/*
 // @exclude      *://*.pan.baidu.com/*
 // @exclude      *://*.aliyundrive.com/*
 // @exclude      *://*.alipan.com/*
 // @exclude      *://*.115.com/*
 // @exclude      *://*.123pan.com/*
+// @exclude      *://*.cloud.189.cn/*
+// @exclude      *://*.quark.cn/*
+// @exclude      *://*.pan.xunlei.com/*
 // @exclude      *://*.lanzou*/*
 // @exclude      *://*.ctfile.com/*
 // @exclude      *://*.weiyun.com/*
@@ -94,7 +98,12 @@
         if (document.contentType && document.contentType !== 'text/html') return;
     } catch (e) { }
 
-    if (window.__M3U8F_LOADED__) return;
+    // 防重复安装。用 Symbol.for 而不是普通全局变量：名字是全局唯一的，
+// 别的脚本就算写了同名的 window.__M3U8F_LOADED__ 也顶不掉这个标记。
+    var INSTALLED_KEY = Symbol.for('m3u8filter.installed');
+    if (window[INSTALLED_KEY]) return;
+    window[INSTALLED_KEY] = true;
+    // 兼容旧标记：主脚本和其它版本仍按这个名字判断，留着不删。
     window.__M3U8F_LOADED__ = true;
 
     var DEBUG = true;
@@ -1054,13 +1063,14 @@
         // 单组情况下它们全都是空转，直接返回能省掉整轮解析。
         // 例外：策略⑧（签名白名单）不看路径分组，单组时照样有效 —— 广告可能
         // 混进正片同一个目录里，只靠签名参数区分，所以它开着的时候不能熔断。
+        // circuitBreaker: false 可以强制关掉这道闸（调试时想看每条策略各自的结果用）。
         var _pfSeen = {};
         var _pfCount = 0;
         for (var _pi = 0; _pi < origSegs.length; _pi++) {
             var _pk = origSegs[_pi].prefix;
             if (!_pfSeen[_pk]) { _pfSeen[_pk] = 1; _pfCount++; if (_pfCount > 1) break; }
         }
-        if (_pfCount <= 1 && origSegs.length > 0 && !opts.useSignatureWhitelist) {
+        if (opts.circuitBreaker !== false && _pfCount <= 1 && origSegs.length > 0 && !opts.useSignatureWhitelist) {
             result.log.push('全局熔断: 只有 1 组路径，跳过所有策略');
             result.final.len = text.length;
             result.final.segs = origSegs.length;

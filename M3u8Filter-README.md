@@ -6,7 +6,7 @@
 
 **拦截 m3u8 播放列表，删除插播广告片段 —— 6 种删除策略 + 2 种修复**
 
-[![Version](https://img.shields.io/badge/version-1.0.9-3fd9b8?style=flat)](#)
+[![Version](https://img.shields.io/badge/version-1.1.0-3fd9b8?style=flat)](#)
 [![License: All Rights Reserved](https://img.shields.io/badge/License-All%20Rights%20Reserved-red.svg)](https://github.com/whyyy-404/video_freevip/blob/main/LICENSE)
 [![脚本猫](https://img.shields.io/badge/%E8%84%9A%E6%9C%AC%E7%8C%AB-%E7%82%B9%E5%87%BB%E5%AE%89%E8%A3%85-3fd9b8?style=flat)](https://scriptcat.org/zh-CN/script-show-page/9073)
 [![Greasy Fork](https://img.shields.io/badge/Greasy%20Fork-%E7%82%B9%E5%87%BB%E5%AE%89%E8%A3%85-ffa64d?style=flat)](https://greasyfork.org/zh-CN/scripts/605297)
