@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         🫧404小站 — 🎬VIP追剧神器 | 完全免费 | 支持多平台 | (电脑/手机/平板...自适应)
 // @namespace    https://scriptcat.org/zh-CN/users/162063
-// @version      3.7.5
+// @version      3.7.6
 // @description  ▶在线VIP视频解析工具 (电脑/手机/平板...自适应) | free | 支持多平台【爱奇艺】【腾讯视频】【优酷土豆】【芒果TV】【乐视视频】【哔哩哔哩】【搜狐视频】等常见平台。✨9条解析接口实测可用 ✨内嵌播放无广告 ✨智能切集追剧 ✨内嵌铺满原播放区 ✨一键自动解析  制作不易，有问题可加微信咨询：Why15236444193 [如果加微信未能及时回复，请多多包涵哈！]
 // @author       yyy404
 // @homepageURL  https://scriptcat.org/zh-CN/script-show-page/3299
@@ -1499,6 +1499,24 @@
             max-height: 300px;
             overflow-y: auto;
         }
+        /* 采集源两个容器的滚动条：配色跟 .vip_list 一致。
+           以前源少，没超出 max-height，滚动条不出现；现在源多了才露出来，
+           不写这段就是浏览器默认的白底灰块，跟面板整体色调打架。 */
+        #${CONFIG.vipBoxId} .collect-sources::-webkit-scrollbar,
+        #${CONFIG.vipBoxId} .collect-src-list::-webkit-scrollbar {
+            width: 5px;
+            height: 1px;
+        }
+        #${CONFIG.vipBoxId} .collect-sources::-webkit-scrollbar-thumb,
+        #${CONFIG.vipBoxId} .collect-src-list::-webkit-scrollbar-thumb {
+            box-shadow: inset 0 0 5px rgba(0, 0, 0, 0.2);
+            background: #A8A8A8;
+        }
+        #${CONFIG.vipBoxId} .collect-sources::-webkit-scrollbar-track,
+        #${CONFIG.vipBoxId} .collect-src-list::-webkit-scrollbar-track {
+            box-shadow: inset 0 0 5px rgba(0, 0, 0, 0.2);
+            background: #F1F1F1;
+        }
         /* 功能/来源 两级分区标题 */
         #${CONFIG.vipBoxId} .collect-sec {
             font-size: 12px;
@@ -2377,27 +2395,59 @@
                 { name: '天堂', api: 'http://caiji.dyttzyapi.com', fmt: 'maccms10', hit: true },
                 { name: '豪华', api: 'https://hhzyapi.com', fmt: 'maccms10', hit: true },
                 { name: '西瓜', api: 'https://caiji.xgzyapi.com', fmt: 'maccms10', hit: true },
-                { name: '极速', api: 'https://jszyapi.com', fmt: 'maccms10', hit: true },
                 { name: '虎牙', api: 'https://www.huyaapi.com', fmt: 'maccms10', hit: true },
                 { name: '百度', api: 'https://api.apibdzy.com', fmt: 'maccms10', hit: true },
                 { name: '量子', api: 'https://cj.lziapi.com', fmt: 'maccms10', hit: true },
                 { name: '最大', api: 'https://api.zuidapi.com', fmt: 'maccms10', hit: true },
-                { name: '无忧', api: 'https://www.wyvod.com', fmt: 'maccms10', hit: true },
                 { name: '魔都', api: 'https://caiji.moduapi.cc', fmt: 'maccms10', hit: true },
                 { name: '魔都2', api: 'https://caiji.moduapi.cc/api.php/provide/vod/from/modum3u8', fmt: 'maccms10', hit: true },
                 // 下面两条和 EcoHub 分区里的「速博(SUBO)」「非凡(FF)」同源，两边都保留。
                 // ⚠️ 与 EcoHub 分区的「速博(SUBO)」「非凡(FF)」同源，这两条的 v 里已写明，悬停可见。
                 { name: '速播', api: 'https://subocj.com', fmt: 'maccms10', hit: true },
-                { name: '非凡', api: 'http://api.ffzyapi.com', fmt: 'maccms10', hit: true }
+                { name: '非凡', api: 'http://api.ffzyapi.com', fmt: 'maccms10', hit: true },
+                // 2026-12-06 补测的一批，都是「一次搜索直接给播放地址」，返回 16~27 部
+                { name: '创享', api: 'https://ys.cxkjg.cn/api/provide/vod/', fmt: 'maccms10', hit: true },
+                { name: '无尽', api: 'https://api.wujinapi.com/api.php/provide/vod/', fmt: 'maccms10', hit: true },
+                { name: '优质', api: 'https://api.yyzy-tv.vip/inc/apijson.php', fmt: 'maccms10', hit: true },
+                { name: '暴风2', api: 'https://bfzy2.tv/api.php/provide/vod/', fmt: 'maccms10', hit: true },
+                { name: '红牛3', api: 'https://www.hongniuzy3.com/api.php/provide/vod/', fmt: 'maccms10', hit: true },
+                { name: '西瓜2', api: 'https://xgzy.tv/api.php/provide/vod/', fmt: 'maccms10', hit: true },
+                { name: '淘片', api: 'https://taopianapi.com/cjapi/mc/vod/json.html', fmt: 'maccms10', hit: true },
+                { name: '魔都3', api: 'https://www.mdzyapi.com/api.php/provide/vod/', fmt: 'maccms10', hit: true },
+                { name: '麒麟', api: 'https://www.qlys.cc/api.php/provide/vod/', fmt: 'maccms10', hit: true },
+                { name: '爱奇艺云', api: 'https://iqiyizy.com/api.php/provide/vod/', fmt: 'maccms10', hit: true },
+                { name: '雷一', api: 'https://ww96.taiee.xyz/api.php/provide/vod/', fmt: 'maccms10', hit: true },
+                { name: '154', api: 'http://154.219.117.232:9981/jacloudapi.php/provide/vod/', fmt: 'maccms10', hit: true },
+                // 360 的另一条线路（跟上面「360zy.com」同家，但 /from/360zy 走的是不同采集通道）
+                { name: '360b', api: 'https://www.360zy.com/api.php/provide/vod/from/360zy', fmt: 'maccms10', hit: true },
+                { name: '非凡3', api: 'http://ffzy.tv/api.php/provide/vod/', fmt: 'maccms10', hit: true },
+                { name: '非凡5', api: 'http://ffzy5.tv/api.php/provide/vod/', fmt: 'maccms10', hit: true }
             ]
         },
         {
-            // 和上面「✅ 可用」是同一类结果（直连就能搜到），单独成组只因为【形状不同】：
-            //   它搜索只返回视频 ID，播放地址要再按 ID 问一次详情 ⇒ 多一次请求，稍慢。
-            // 这是【格式】差异，不是【策略】：对方并非拒绝，只是返回内容不同。
-            sec: '采集源', src: '✅ 可用 · 稍慢',
+            // 和上面「✅ 可用」是同一类结果（都能搜到），分开只是因为机制不同：
+            //   这些站点禁用了关键词搜索，脚本识别到之后会自动改走「联想接口 + 按 ID 取详情」
+            // 识别信号有两种形态，两种都处理：
+            //   一种是把拒绝包成 JSON 错误码返回，另一种是直接回一句纯文本
+            sec: '采集源', src: '✅ 可用 · 自动换接口',
             items: [
-                { name: '沃云', api: 'http://zhibo.jishuwo.com/api/so/index.php?wd={kw}', fmt: 'woyun', detail: 'http://zhibo.jishuwo.com/api/so/index.php?ac=detail&id={id}', hit: true }
+                { name: '茅台', api: 'https://caiji.maotaizy.cc', fmt: 'maccms10',
+                  cj: '/index.php/ajax/suggest?mid=1&wd=', jc: '/api.php/provide/vod/?ac=detail&ids=' },
+                { name: '天涯', api: 'https://tyyszyapi.com', fmt: 'maccms10',
+                  cj: '/index.php/ajax/suggest?mid=1&wd=', jc: '/api.php/provide/vod/?ac=detail&ids=' },
+                { name: '牛牛', api: 'https://api.niuniuzy.me', fmt: 'maccms10',
+                  cj: '/index.php/ajax/suggest?mid=1&wd=', jc: '/api.php/provide/vod/?ac=detail&ids=' },
+                { name: '丫丫', api: 'https://cj.yayazy.net', fmt: 'maccms10',
+                  cj: '/index.php/ajax/suggest?mid=1&wd=', jc: '/api.php/provide/vod/?ac=detail&ids=' },
+                { name: 'OK', api: 'http://api.okzyw.net', fmt: 'maccms10',
+                  cj: '/index.php/ajax/suggest?mid=1&wd=', jc: '/api.php/provide/vod/?ac=detail&ids=' },
+                { name: '无损云', api: 'https://api.wsyzy.net', fmt: 'maccms10', mark: 'wsyzy',
+                  cj: '/index.php/ajax/suggest?mid=1&wd=', jc: '/api.php/provide/vod/?ac=detail&ids=' },
+                // 这两个禁了关键词搜，直接走联想接口拿 id 再取详情（路径写死，省掉那次必然被拒的请求）
+                { name: 'DIY', api: 'https://caiji.diyizy.net/api.php/provide/vod/', fmt: 'maccms10',
+                  cj: '/index.php/ajax/suggest?mid=1&wd=', jc: '/api.php/provide/vod/?ac=detail&ids=' },
+                { name: 'OK2', api: 'https://okzyw.cc/api.php/provide/vod/', fmt: 'maccms10',
+                  cj: '/index.php/ajax/suggest?mid=1&wd=', jc: '/api.php/provide/vod/?ac=detail&ids=' }
             ]
         },
         {
@@ -2410,18 +2460,29 @@
             ]
         },
         {
-            // 和上面「✅ 可用」是同一类结果（都能搜到），分开只是因为机制不同：
-            //   这些站点禁用了关键词搜索，脚本识别到之后会自动改走「联想接口 + 按 ID 取详情」
-            // 识别信号有两种形态，两种都处理：
-            //   一种是把拒绝包成 JSON 错误码返回，另一种是直接回一句纯文本
-            sec: '采集源', src: '✅ 可用 · 自动换接口',
+            // 和上面「✅ 可用」是同一类结果（直连就能搜到），单独成组只因为【形状不同】：
+            //   它搜索只返回视频 ID，播放地址要再按 ID 问一次详情 ⇒ 多一次请求，稍慢。
+            // 这是【格式】差异，不是【策略】：对方并非拒绝，只是返回内容不同。
+            sec: '采集源', src: '✅ 可用 · 稍慢',
             items: [
-                { name: '茅台', api: 'https://caiji.maotaizy.cc', fmt: 'maccms10' },
-                { name: '天涯', api: 'https://tyyszyapi.com', fmt: 'maccms10' },
-                { name: '牛牛', api: 'https://api.niuniuzy.me', fmt: 'maccms10' },
-                { name: '丫丫', api: 'https://cj.yayazy.net', fmt: 'maccms10' },
-                { name: 'OK', api: 'http://api.okzyw.net', fmt: 'maccms10' },
-                { name: '无损云', api: 'https://api.wsyzy.net', fmt: 'maccms10', mark: 'wsyzy' }
+                { name: '沃云', api: 'http://zhibo.jishuwo.com/api/so/index.php?wd={kw}', fmt: 'woyun', detail: 'http://zhibo.jishuwo.com/api/so/index.php?ac=detail&id={id}', hit: true },
+                // 咪咕也是两步型：搜索只给 id，播放地址要再按 id 问一次。
+                // 但它是三平台聚合，靠 id 末尾的字母区分来源：
+                //   纯数字 → 咪咕自己的内容，能取到地址
+                //   末尾 A → 爱奇艺的内容，详情返回空
+                //   末尾 T → 腾讯的内容，详情也返回空
+                { name: '咪咕', api: 'https://xy.183933.xyz/php/%E5%92%AA%E5%92%95.php', fmt: 'maccms2' }
+            ]
+        },
+        {
+            // 关键词搜和联想接口都被 Cloudflare 挡，只有 ?ac=videolist&pg=N 能过
+            // （CF 只盯带 wd= 的请求）⇒ 翻最近几页列表，本地按剧名匹配。
+            // ⚠️ 只能找到最近 100 条里有的剧，老剧翻不到。
+            sec: '采集源', src: '✅ 可用 · 翻列表找',
+            items: [
+                { name: '极速', api: 'https://jszyapi.com', fmt: 'listmatch' },
+                { name: '无尽2', api: 'https://api.wujinapi.net/api.php/provide/vod/', fmt: 'listmatch' },
+                { name: '樱花(YH)', api: 'https://m3u8.apiyhzy.com/api.php/provide/vod/', fmt: 'listmatch' }
             ]
         },
         {
@@ -2436,15 +2497,6 @@
                 { name: '光速(GS)', api: 'https://api.guangsuapi.com/api.php/provide/vod/json', fmt: 'maccms10', hit: true },
                 { name: 'HD(BF)', api: 'https://bfzyapi.com/api.php/provide/vod/', fmt: 'maccms10', hit: true },
                 { name: '红牛(HN)', api: 'https://www.hongniuzy2.com/api.php/provide/vod/at/json', fmt: 'maccms10', hit: true }
-            ]
-        },
-        {
-            // 和「✅ 可用」也是同一类结果（都能搜到），单独成组是因为它走的是第三条机制：
-            //   关键词搜被拒 → 联想接口也被拒 → 改翻最近几页列表，在本地按剧名找。
-            // ⚠️ 这条机制只对「最近更新过」的剧有效 —— 这类站分页总数上万，找老剧翻两页不可能命中。
-            sec: 'EcoHub', src: '✅ 可用 · 只能找新剧',
-            items: [
-                { name: '樱花(YH)', api: 'https://m3u8.apiyhzy.com/api.php/provide/vod/', fmt: 'maccms10' }
             ]
         },
         {
@@ -2500,6 +2552,9 @@
         //      在一个分区看熟了顺序，到别的分区不用重新找；
         //   ③ 带颜色的排在前面（它们是"有来头"的站），不带颜色的沉底。
         { name: 'ZIP0', url: 'https://zip0.com/?r=0LUAMJ', mark: 'zip0', desc: '在线影视聚合搜索，一次查询多个公开来源 · 覆盖电影 / 短剧 / 电视剧 / 综艺 / 纪录片 / 体育 · 另有看电视 / 听广播 / 音乐 / 小游戏 · (❤️ ω ❤️) 作者力推，非常推荐 · ┏ (゜ω゜)=👉 邀请链接' },
+        // 4K 网盘源：这类片源要么在夸克 / 123 / 阿里云盘里，要么靠一个 jar 包现算，
+        // 浏览器两样都拿不到（网盘要登录态、jar 是 Android 字节码），所以只能给个入口让人去壳子里用
+        { name: '摸鱼接口（4K 网盘源）', url: 'http://www.y456y.com', desc: '号称 4K 超清的影视源合集，但那 100 多个片源全是网盘或者需要配套 jar 才能跑 ⇒ 得装 TVBox / 影视仓 / OK影视这类壳子 APP，把本地址填进「配置」里。浏览器和油猴脚本用不了，这里只当个入口' },
         { name: 'cms.txnp.cn', url: 'https://cms.txnp.cn/', mark: 'txnp', desc: '免费短视频分享站，影视 / 短视频 / 动漫 / 综艺 / 学习 / 音乐等分类，自带搜索' },
         { name: '66大片网', url: 'https://www.77dpw.vip/', mark: 'qilin', desc: '电影 / 动漫 / 短剧 / 综艺等，各分类上万部，每日更新，手机端流畅播放' },
     // 无名小站（3.6.1 新增）：解析站，也做影视站用
@@ -2537,7 +2592,7 @@
     // 已经在代理 / 跨域服务上的地址，不再重复套代理
     const COLLECT_PROXY_SKIP = /^\s*?https?:\/\/(?:[^\/]+?\.)?(?:cors|p\.xbta|seep\.eu|codetabs|similarsites)\./i;
     const COLLECT_PROXY_MAXFAIL = 3;    // 代理连续失败几次，就本次会话停用代理
-    const COLLECT_LIST_MAXPAGE = 2;     // 「翻最近列表」兜底最多翻几页（每页 20 条，写死防止无限翻）
+    const COLLECT_LIST_MAXPAGE = 5;     // 「翻最近列表」兜底最多翻几页（每页 20 条 = 100 条，写死防止无限翻）
     const COLLECT_TWOSTEP_MAX = 3;      // 「两步型」源（沃云）搜索命中很多时，最多跟几条去取详情。
     // 实测搜索热门剧名（斗破）时沃云一次可能返回 20 条，而每条都要一次详情请求 —— 不封顶就会连打 20 次。
     let collectProxyUsed = 0;           // 统计：本次会话成功走代理几次
@@ -2659,6 +2714,31 @@
         try { return new URL(api).origin; } catch (e) { return String(api || '').replace(/\/+$/, ''); }
     }
 
+    // 拼「按 id 取详情」的地址。三种情况：
+    //   ① 源里配了 jc 且是完整地址 → 直接用
+    //   ② 源里配了 jc 但只是路径   → 接在站点根后面（以 / 开头）或接在 api 后面
+    //   ③ 没配 jc                  → 拿 api 本身，摘掉 ac/wd/ids/pg，再挂上 ac=detail&ids=
+    // 第 ③ 种是给「接口地址带路径」的站准备的（如 .../php/xxx.php），
+    // 以前统一用「域名 + /api.php/provide/vod/」，这类站会被拼到不存在的地址上。
+    function buildDetailUrl(src, ids) {
+        const idStr = ids.map(encodeURIComponent).join(',');
+        const api = String((src && src.api) || '');
+        const jc = src && src.jc;
+        if (jc) {
+            if (/^https?:\/\//i.test(jc)) return jc + idStr;
+            if (jc.charAt(0) === '/') return collectBaseUrl(api) + jc + idStr;
+            return api.replace(/\/+$/, '') + '/' + jc + idStr;
+        }
+        try {
+            const u = new URL(api);
+            ['ac', 'wd', 'ids', 'pg'].forEach((k) => u.searchParams.delete(k));
+            return u.href + (u.search ? '&' : '?') + 'ac=detail&ids=' + idStr;
+        } catch (e) {
+            const sep = api.indexOf('?') >= 0 ? '&' : '?';
+            return api + sep + 'ac=detail&ids=' + idStr;
+        }
+    }
+
     // 判断接口是否明确「禁止关键词搜索」（苹果CMS 的 code=1002）
     function isKeywordSearchForbidden(json) {
         if (!json) return false;
@@ -2759,11 +2839,15 @@
         return direct;   // 返回直连的原始错误（更真实，也方便排查）
     }
 
-    // 备用搜索：先用 /index.php/ajax/suggest 拿 id，再用 ac=detail&ids= 取详情
-    // 有些采集站禁用了 ?wd= 关键词搜索，但联想接口仍然可用
-    async function fetchBySuggest(api, keyword) {
+    // 联想接口两步法：先用 suggest 拿 id，再用 ids= 取详情。
+    // 有些站禁用了 ?wd= 关键词搜索，但联想接口还开着。
+    // 路径可以从源的 cj / jc 字段读；没配就用苹果CMS 的默认路径。
+    // 配了的好处：省掉一次「先问 ?wd= 被拒」的往返，路径不一样的源也能直接用。
+    async function fetchBySuggest(src, keyword) {
+        const api = (src && src.api) || src;
         const base = collectBaseUrl(api);
-        const sres = await requestJson(base + '/index.php/ajax/suggest?mid=1&wd=' + encodeURIComponent(keyword));
+        const cj = (src && src.cj) || '/index.php/ajax/suggest?mid=1&wd=';
+        const sres = await requestJson(base + cj + encodeURIComponent(keyword));
         if (!sres.ok) {
             return { ok: false, error: '联想接口失败：' + sres.error, gotResponse: !!sres.gotResponse, cf: !!sres.cf };
         }
@@ -2773,7 +2857,7 @@
             .filter((x) => x != null && x !== '')
             .slice(0, 5);
         if (!ids.length) return { ok: false, error: '联想接口没有结果', gotResponse: true };
-        const dres = await requestJson(base + '/api.php/provide/vod/?ac=detail&ids=' + ids.join(','));
+        const dres = await requestJson(buildDetailUrl(src && src.api ? src : { api }, ids));
         if (!dres.ok) {
             return { ok: false, error: '详情接口失败：' + dres.error, gotResponse: !!dres.gotResponse, cf: !!dres.cf };
         }
@@ -2782,26 +2866,58 @@
 
     // 最后一条兜底：翻最近几页列表，在本地按剧名找。
     // 有些站把「按名字问」的两条路都堵死了（?wd= 被拒、联想接口也被拒），但「按页拉列表」还开着。
-    // 列表里的条目结构和正常搜索结果一模一样（直接带着播放地址）⇒ 挑出来就能喂给后面的流程，
-    // 不需要另写一套解析。
+    // 两种形态：
+    //   ① 列表里直接带播放地址（ac=videolist）⇒ 挑出来就能用
+    //   ② 列表里只有 id 和片名（ac=list）⇒ 还得按 id 再问一次详情
+    // 第二种正是 Cloudflare 只拦关键词、不拦 ids 的那类站（极速 / 无尽2 / 樱花都是）。
     // ⚠️ 只对「最近更新过」的剧有效：这类站分页总数上万，找老剧翻两页（40 条）不可能命中。
-    async function fetchByRecentList(api, keyword) {
+    async function fetchByRecentList(api, keyword, wantDetail) {
         const base = collectBaseUrl(api);
         for (let pg = 1; pg <= COLLECT_LIST_MAXPAGE; pg++) {
+            // 先按 ac=videolist 要（多数站这个就带地址），拿不到地址再退回 ac=list
             const res = await requestJson(base + '/api.php/provide/vod/?ac=videolist&pg=' + pg);
             if (!res.ok) return { ok: false, error: '第 ' + pg + ' 页失败：' + res.error };
             const list = (res.data && Array.isArray(res.data.list)) ? res.data.list : [];
             if (!list.length) break;   // 没有更多页了
             const hit = list.filter((x) => String((x && x.vod_name) || '').indexOf(keyword) >= 0);
-            if (hit.length) {
+            if (!hit.length) continue;
+            // 列表里已经有地址，直接返回
+            if (hit.some((x) => x && x.vod_play_url)) {
                 return {
                     ok: true,
-                    data: { code: 1, list: hit },       // 伪装成一次正常搜索结果，后面的解析/渲染完全复用
+                    data: { code: 1, list: hit },
                     viaProxy: !!res.viaProxy,
                     proxyUrl: res.proxyUrl || '',
                     page: pg,
                 };
             }
+            // 只有 id、没有地址 ⇒ 按 id 补一次详情
+            if (wantDetail) {
+                const ids = hit
+                    .map((x) => (x && x.vod_id != null ? String(x.vod_id) : ''))
+                    .filter(Boolean)
+                    .slice(0, COLLECT_TWOSTEP_MAX);
+                if (!ids.length) continue;
+                const dres = await requestJson(buildDetailUrl({ api: api }, ids));
+                if (!dres.ok) return { ok: false, error: '第 ' + pg + ' 页命中，但取详情失败：' + dres.error };
+                const detail = (dres.data && Array.isArray(dres.data.list)) ? dres.data.list : [];
+                if (!detail.length) continue;
+                return {
+                    ok: true,
+                    data: { code: 1, list: detail },
+                    viaProxy: !!dres.viaProxy,
+                    proxyUrl: dres.proxyUrl || '',
+                    page: pg,
+                };
+            }
+            // 没开 wantDetail，就把只有 id 的结果原样返回（上层会报「取不到地址」）
+            return {
+                ok: true,
+                data: { code: 1, list: hit },
+                viaProxy: !!res.viaProxy,
+                proxyUrl: res.proxyUrl || '',
+                page: pg,
+            };
         }
         return { ok: false, error: '翻了最近 ' + COLLECT_LIST_MAXPAGE + ' 页没找到' };
     }
@@ -4036,24 +4152,53 @@
                 return;
             }
             setCollectStatus('正在搜索「' + showName + '」…');
-            const res = await requestJson(buildCollectUrl(src, kw));
+            // 源里配了 cj 就说明它「一定禁关键词搜」—— 直接走联想接口，
+            // 不用先发一次必然被拒的 ?ac=detail&wd=，省一趟往返。
+            // fmt='listmatch' 的那类更绝：关键词搜和联想接口都被 Cloudflare 挡，
+            // 但 ?ac=videolist&pg=N 能过（CF 只盯带 wd= 的请求）⇒ 直接翻列表本地找。
+            let data;
+            let viaP = '';
+            let res;
+            if (src.fmt === 'listmatch') {
+                setCollectStatus('「' + showName + '」翻最近列表找…');
+                const byList0 = await fetchByRecentList(src.api, kw, true);
+                if (!byList0.ok) {
+                    setCollectStatus('「' + showName + '」' + byList0.error);
+                    return;
+                }
+                data = byList0.data;
+                if (byList0.viaProxy) viaP = '（经代理 ' + proxyLabel(byList0.proxyUrl || COLLECT_PROXY) + '）';
+            } else if (src.cj) {
+                setCollectStatus('「' + showName + '」走联想接口…');
+                const alt0 = await fetchBySuggest(src, kw);
+                if (!alt0.ok) {
+                    setCollectStatus('「' + showName + '」联想接口失败：' + alt0.error);
+                    return;
+                }
+                data = alt0.data;
+                if (alt0.viaProxy) viaP = '（经代理 ' + proxyLabel(alt0.proxyUrl || COLLECT_PROXY) + '）';
+            } else {
+                res = await requestJson(buildCollectUrl(src, kw));
+            }
             // ⚠️ 「按名字问被拒」的判断必须在下面那个提前返回【之前】算出来 ——
             //    否则第 ③ 种（HTTP 403）会被当成普通失败直接 return，整条兜底链根本没机会跑。
             // 三种形态：
             //   ① 返回 JSON 但 code=1002（苹果CMS 的标准回绝）
             //   ② 返回纯文本「暂不支持搜索」（没包成 JSON，见 requestJsonOnce）
             //   ③ 直接被 WAF 拒（HTTP 403）—— 正文里既没有 code 也没有「暂不支持搜索」字样，只能靠状态码认
-            const kwRefused = res.searchForbidden
-                || (!res.ok && res.gotResponse && !res.cf && (res.status === 403 || res.status === 401));
-            if (!res.ok && !kwRefused) {
+            const kwRefused = !res ? false : (res.searchForbidden
+                || (!res.ok && res.gotResponse && !res.cf && (res.status === 403 || res.status === 401)));
+            if (res && !res.ok && !kwRefused) {
                 setCollectStatus('「' + showName + '」失败：' + res.error);
                 return;
             }
-            let viaP = res.viaProxy ? '（经代理 ' + proxyLabel(res.proxyUrl || COLLECT_PROXY) + '）' : '';
-            let data = res.data;
+            if (res) {
+                if (res.viaProxy) viaP = '（经代理 ' + proxyLabel(res.proxyUrl || COLLECT_PROXY) + '）';
+                data = res.data;
+            }
             if (kwRefused || isKeywordSearchForbidden(data)) {
                 setCollectStatus('「' + showName + '」不支持关键词搜索，改用联想接口…');
-                const alt = await fetchBySuggest(src.api, kw);
+                const alt = await fetchBySuggest(src, kw);
                 if (alt.ok) {
                     data = alt.data;
                     if (alt.viaProxy) viaP = '（经代理 ' + proxyLabel(alt.proxyUrl || COLLECT_PROXY) + '）';
@@ -4061,7 +4206,7 @@
                     // 联想接口也不行 —— 但「对方是回了话才拒绝的」（不是连不上、也不是被 CF 拦），
                     // 说明这个站还在、只是把「按名字问」堵死了。再试最后一条：翻最近几页列表本地找。
                     setCollectStatus('「' + showName + '」联想接口也不行，改翻最近列表找…');
-                    const byList = await fetchByRecentList(src.api, kw);
+                    const byList = await fetchByRecentList(src.api, kw, true);
                     if (!byList.ok) {
                         setCollectStatus('「' + showName + '」不支持关键词搜索；联想接口：' + alt.error
                             + '；翻最近列表：' + byList.error);
@@ -4103,6 +4248,47 @@
                 renderCollectTitles(kept, showName);
                 setCollectStatus('「' + showName + '」命中 ' + kept.length + ' 部 / ' + kw + viaP + detailViaP
                     + (hits.length > use.length ? '（另有 ' + (hits.length - use.length) + ' 部未取）' : ''));
+                return;
+            }
+            // ===== 两步型源（苹果CMS 版）：搜索只给 ID，播放地址要再按 ID 批量问一次 =====
+            // 和沃云那套的差别：沃云一条一条问，这套能把一串 ID 塞进 ids= 里一次问完。
+            // 为什么也插在形状检查之前：这类源搜索返回的 list 里压根没有 vod_play_url，
+            // 走下面的 parseMaccmsJson 只会得到 0 条，然后报「取不到播放地址」——其实是差了一步。
+            // 先试一次直接解析：有源改版后可能会直接给地址，那就省掉多余的一趟。
+            if (src.fmt === 'maccms2') {
+                const direct = parseMaccmsJson(data);
+                if (direct.length) {
+                    COLLECT_STATE.items = direct;
+                    renderCollectTitles(direct, showName);
+                    setCollectStatus('「' + showName + '」命中 ' + direct.length + ' 部 / ' + kw + viaP);
+                    return;
+                }
+                const rawList = (data && Array.isArray(data.list)) ? data.list : [];
+                const ids = rawList
+                    .map((x) => (x && x.vod_id != null ? String(x.vod_id) : ''))
+                    .filter(Boolean)
+                    .slice(0, COLLECT_TWOSTEP_MAX);
+                if (!ids.length) {
+                    setCollectStatus('「' + showName + '」没有命中（' + (data && data.msg ? data.msg : '结果为空') + '）');
+                    return;
+                }
+                setCollectStatus('「' + showName + '」命中 ' + ids.length + ' 部，正在取播放地址…');
+                // 详情地址的拼法：配了 jc 就按 jc 走（绝对地址 / 站点根下的路径 / 接在 api 后面三种都认）；
+                // 没配就用 api 本身，把 ac/wd/ids 这几个参数摘掉再挂上新的 ——
+                // 不能只取域名，像 .../php/xxx.php 这种带路径的接口会被摘成根目录，直接 404。
+                const dres = await requestJson(buildDetailUrl(src, ids));
+                if (!dres.ok) {
+                    setCollectStatus('「' + showName + '」取详情失败：' + dres.error);
+                    return;
+                }
+                const got = parseMaccmsJson(dres.data);
+                if (!got.length) {
+                    setCollectStatus('「' + showName + '」命中 ' + ids.length + ' 部，但都没取到播放地址');
+                    return;
+                }
+                COLLECT_STATE.items = got;
+                renderCollectTitles(got, showName);
+                setCollectStatus('「' + showName + '」命中 ' + got.length + ' 部 / ' + kw + viaP);
                 return;
             }
             if (!data || !Array.isArray(data.list)) {
@@ -4189,11 +4375,11 @@
             }
 
             if (kwRefused || isKeywordSearchForbidden(data)) {
-                const alt = await fetchBySuggest(src.api, kw);
+                const alt = await fetchBySuggest(src, kw);
                 if (alt.ok) {
                     data = alt.data;
                 } else if (alt.gotResponse && !alt.cf) {
-                    const byList = await fetchByRecentList(src.api, kw);
+                    const byList = await fetchByRecentList(src.api, kw, true);
                     if (!byList.ok) {
                         out.error = '不支持关键词搜索';
                         return out;
