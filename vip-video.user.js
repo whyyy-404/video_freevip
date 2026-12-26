@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         🫧404小站 — 🎬VIP追剧神器 | 完全免费 | 支持多平台 | (电脑/手机/平板...自适应)
 // @namespace    https://scriptcat.org/zh-CN/users/162063
-// @version      3.7.7
+// @version      3.7.8
 // @description  ▶在线VIP视频解析工具 (电脑/手机/平板...自适应) | free | 支持多平台【爱奇艺】【腾讯视频】【优酷土豆】【芒果TV】【乐视视频】【哔哩哔哩】【搜狐视频】等常见平台。✨9条解析接口实测可用 ✨内嵌播放无广告 ✨智能切集追剧 ✨内嵌铺满原播放区 ✨一键自动解析  制作不易，有问题可加微信咨询：Why15236444193 [如果加微信未能及时回复，请多多包涵哈！]
 // @author       yyy404
 // @homepageURL  https://scriptcat.org/zh-CN/script-show-page/3299
@@ -1056,7 +1056,12 @@
     // 全局播放器控制
     let lastPageUrl = window.location.href;
 
-    GM_addStyle(`
+    // 面板样式等第一次建面板再注入，非视频站不用白读这 35 KB
+    let vipStyleInjected = false;
+    function ensureVipStyle() {
+        if (vipStyleInjected) return;
+        vipStyleInjected = true;
+        GM_addStyle(`
         #${CONFIG.vipBoxId} {
             cursor: pointer;
             position: fixed;
@@ -1311,10 +1316,10 @@
            由 <li> 上有没有 data-modes 决定（访问 togglePlayMode 之前会先查它）。
            故意不加 cursor:pointer —— 可切的和不可切的长得完全一样，
            不给"看着能点、点了没反应"的假提示。 */
-        .mode {
+        #${CONFIG.vipBoxId} .mode {
             margin-left: 2px;
         }
-        .section-title {
+        #${CONFIG.vipBoxId} .section-title {
             font-weight: bold;
             font-size: 14px;
             padding: 5px 0px;
@@ -2062,69 +2067,34 @@
             background: #1c84c6 !important;
             color: white !important;
         }
-        .shortcut-tip {
+        #${CONFIG.vipBoxId} .shortcut-tip {
             font-size: 10px;
             color: #ccc;
             margin-top: 5px;
             text-align: left;
             line-height: 1.4;
         }
-
-        /* 播放器控制按钮样式 */
-        .vip-player-close-btn {
-            position: absolute;
-            top: 15px;
-            right: 15px;
-            width: auto;
-            height: auto;
-            padding: 5px 10px;
-            background: transparent;
-            border: none;
-            cursor: pointer;
-            font-size: 32px;
-            color: rgba(255, 255, 255, 0.8);
-            transition: all 0.3s ease;
-            opacity: 1;
-            text-shadow: 0 2px 4px rgba(0,0,0,0.5);
-            pointer-events: auto;
-        }
-        .vip-player-close-btn:hover {
-            color: rgba(255, 255, 255, 1);
-            transform: scale(1.2);
-        }
-        .vip-player-close-btn.hidden {
-            opacity: 0;
-            pointer-events: none;
-        }
     `);
+    }
 
     function findTargetElement(targetContainer) {
         const body = window.document;
-        let tabContainer;
-        let tryTime = 0;
         const maxTryTime = 120;
-        let startTimestamp;
+        let tryTime = 0;
         return new Promise((resolve, reject) => {
-            function tryFindElement(timestamp) {
-                if (!startTimestamp) {
-                    startTimestamp = timestamp;
+            function tryFindElement() {
+                const el = body.querySelector(targetContainer);
+                if (el) {
+                    resolve(el);
+                    return;
                 }
-                const elapsedTime = timestamp - startTimestamp;
-                if (elapsedTime >= 500) {
-                    tabContainer = body.querySelector(targetContainer);
-                    if (tabContainer) {
-                        resolve(tabContainer);
-                    } else if (++tryTime === maxTryTime) {
-                        reject();
-                    } else {
-                        startTimestamp = timestamp;
-                    }
+                if (++tryTime >= maxTryTime) {
+                    reject();
+                    return;
                 }
-                if (!tabContainer && tryTime < maxTryTime) {
-                    requestAnimationFrame(tryFindElement);
-                }
+                setTimeout(tryFindElement, 500);
             }
-            requestAnimationFrame(tryFindElement);
+            tryFindElement();
         });
     }
 
@@ -2238,10 +2208,22 @@
         }
     }
 
+    // 电脑浏览器不认 viewport meta，双指缩放也只有触屏上才有，所以只在手机/平板上启用
+    function isTouchDevice() {
+        try {
+            if (navigator.maxTouchPoints > 0) return true;
+            if (window.matchMedia && window.matchMedia('(pointer: coarse)').matches) return true;
+            return /Android|iPhone|iPad|iPod|Mobile|HarmonyOS/i.test(navigator.userAgent || '');
+        } catch (e) {
+            return true;
+        }
+    }
+
     // 启动时按存值应用一次。
     // @run-at 是 document-start，此刻 head 可能还没生成，挂到 DOMContentLoaded 再试。
     function initForceZoom() {
         if (!forceZoomEnabled) return;
+        if (!isTouchDevice()) return;
         const boot = () => {
             applyForceZoom();
             startForceZoomWatch();
@@ -5436,6 +5418,7 @@
     }
 
     function createVipButton() {
+        ensureVipStyle();
         // ===== 修复3：防止重复创建浮标 =====
         // 检查当前文档和顶层文档是否已存在浮标
         if (document.getElementById(CONFIG.vipBoxId) ||
@@ -6697,7 +6680,7 @@ https://zzz/?jx= 弹窗"></textarea>
         if (document.body) {
             createVipButton();
         } else {
-            requestAnimationFrame(waitForBody);
+            setTimeout(waitForBody, 100);
         }
     }
 

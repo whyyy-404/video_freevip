@@ -45,6 +45,17 @@
 </tr>
 <tr>
 <td width="180" align="center" valign="middle">
+  <a href="https://taffy.today/register?aff=7DRE5ZVWNW7H">
+    <img src="https://img.meituan.net/content/a23d4703999492cb4f6f75516d816ec970812.webp" alt="Taffy AI" width="48" height="48" align="middle">
+    <b>Taffy AI</b>
+  </a>
+</td>
+<td valign="middle">
+  <b><a href="https://taffy.today/register?aff=7DRE5ZVWNW7H">Taffy AI</a></b>&nbsp;是多模型 AI API 网关，兼容 OpenAI、Anthropic、Gemini 协议，支持 Claude Code、Codex、Cursor 等客户端。充值 1 RMB = 1 USD，模型广场能看到实时倍率和折后价，余额和用量明细也能查。作者实测过，能正常用。本行是作者的邀请链接，通过它注册就是对项目的支持。
+</td>
+</tr>
+<tr>
+<td width="180" align="center" valign="middle">
   <a href="https://api-zeno.com/zh-CN/auth/register?ref=abc9818807">
     <img src="https://api-zeno.com/icon.png" alt="api-zeno" width="48" height="48" align="middle">
     <b>api-zeno</b>
