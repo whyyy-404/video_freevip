@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         🫧404小站 — 🎬VIP追剧神器 | 完全免费 | 支持多平台 | (电脑/手机/平板...自适应)
 // @namespace    https://scriptcat.org/zh-CN/users/162063
-// @version      3.7.8
+// @version      3.7.9
 // @description  ▶在线VIP视频解析工具 (电脑/手机/平板...自适应) | free | 支持多平台【爱奇艺】【腾讯视频】【优酷土豆】【芒果TV】【乐视视频】【哔哩哔哩】【搜狐视频】等常见平台。✨9条解析接口实测可用 ✨内嵌播放无广告 ✨智能切集追剧 ✨内嵌铺满原播放区 ✨一键自动解析  制作不易，有问题可加微信咨询：Why15236444193 [如果加微信未能及时回复，请多多包涵哈！]
 // @author       yyy404
 // @homepageURL  https://scriptcat.org/zh-CN/script-show-page/3299
@@ -853,7 +853,9 @@
             displayNodes: ["div.adFixedContain,div.ad-banner,div.m-list-graphicxcy.fstp-mark", "div[class^=mg-app],div#comment-id.video-comment div.ft,div.bd.clearfix,div.v-follower-info", "div.ht.mgui-btn.mgui-btn-nowelt", "div.personal", "div[data-v-41c9a64e]"]
         },
         {host: "www.bilibili.com", container: "#player_module,#bilibiliPlayer,#bilibili-player", displayNodes: []},
-        {host: "m.bilibili.com", container: ".player-wrapper,.player-container,.mplayer", displayNodes: []},
+        // 3.7.9：m.bilibili 移动版把 .player-container 设成 0×0（引导去 App），改用可见的 .fixed-wrapper
+        // 注意 querySelector 按文档顺序取第一个匹配，.player-container 在 .fixed-wrapper 之前，所以不能把它留在选择器里
+        {host: "m.bilibili.com", container: ".fixed-wrapper,.player-wrapper,.mplayer", displayNodes: []},
         {
             host: "www.iqiyi.com",
             container: "#outlayer,.iqp-player-videolayer,.m-video-player-wrap",
@@ -871,14 +873,15 @@
             container: "#ykPlayer,#playerMouseWheel,.h5-detail-player",
             displayNodes: ["#iframaWrapper", "#video_side_cashier", ".secondary-container.video_side_cashier_wrapper", ".advertise-layer", ".youku-advertise-layer", "#youku-advertise", "#player-advertise", ".advertise-youku-tips", ".preloading-layer", ".preplay-layer", ".kui-preloading-layer-0", ".kui-layer-0", ".kui-preloadinglayer-preloading-animation", ".kui-preplaylayer-preplay-background", ".kui-dashboard-timer-container", ".kui-dashboard-bar-container", ".kui-dashboard-dashboard-panel", "#youku-dashboard > div.kui-dashboard-dashboard-panel", "#youku-dashboard > div.kui-dashboard-dashboard-background", "#youku-dashboard > div.kui-dashboard-bar-container", "#youku-dashboard > div.kui-dashboard-timer-container"]
         },
-        {host: "m.youku.com", container: "#playerMouseWheel,.h5-detail-player", displayNodes: []},
+        {host: "m.youku.com", container: "#playerMouseWheel,.h5-detail-player,.microv-player,.video-player", displayNodes: []},
         {host: "tv.sohu.com", container: "#player", displayNodes: []},
         {host: "film.sohu.com", container: "#playerWrap", displayNodes: []},
         {host: "www.le.com", container: "#le_playbox", displayNodes: []},
-        {host: "video.tudou.com", container: ".td-playbox", displayNodes: []},
+        {host: "video.tudou.com", container: "#ykPlayer,#playerMouseWheel,.h5-detail-player,.td-playbox", displayNodes: []},
         {host: "v.pptv.com", container: "#pptv_playpage_box", displayNodes: []},
         {host: "vip.pptv.com", container: ".w-video", displayNodes: []},
-        {host: "www.wasu.cn", container: "#flashContent", displayNodes: []},
+        // 3.7.9：华数新版播放页用 xgplayer，容器是 #videoPlay（老站才是 #flashContent）
+        {host: "www.wasu.cn", container: "#videoPlay,#flashContent", displayNodes: []},
         {host: "www.acfun.cn", container: "#player", displayNodes: []},
         {host: "www.1905.com", container: "#player,#vodPlayer", displayNodes: []},
         {host: "vip.1905.com", container: "#player,#vodPlayer", displayNodes: []},
@@ -6445,8 +6448,20 @@ https://zzz/?jx= 弹窗"></textarea>
             return Number.isFinite(parsedValue) ? parsedValue : 0;
         };
 
+        // 3.7.9：高度计算提到分支前，桌面/手机共用；fallbackHeight 给 keepNative 的 0 高兜底用
+        const width = parsePixelValue(containerRect.width);
+        const height = parsePixelValue(containerRect.height);
+        const paddingTop = parsePixelValue(containerStyle.paddingTop);
+        const ratioHeight = width > 0 ? Math.round((width * 9) / 16) : 0;
+        const fallbackViewportHeight = viewportHeight > 0 ? Math.round(viewportHeight * 0.32) : 180;
+        const rawHeight = height || paddingTop || ratioHeight || fallbackViewportHeight;
+        const maxHeight = viewportHeight > 0 ? Math.max(220, Math.round(viewportHeight * 0.7)) : rawHeight;
+        const resolvedHeight = Math.max(180, Math.min(rawHeight, maxHeight));
+        const usesPaddingAspect = width > 0 && paddingTop > 0 && (paddingTop / width) > 0.25;
+
         if (!isMobile) {
             return {
+                fallbackHeight: resolvedHeight,
                 containerStyles: { overflow: 'hidden' },
                 wrapperStyles: {
                     position: 'absolute',
@@ -6468,17 +6483,8 @@ https://zzz/?jx= 弹窗"></textarea>
             };
         }
 
-        const width = parsePixelValue(containerRect.width);
-        const height = parsePixelValue(containerRect.height);
-        const paddingTop = parsePixelValue(containerStyle.paddingTop);
-        const ratioHeight = width > 0 ? Math.round((width * 9) / 16) : 0;
-        const fallbackViewportHeight = viewportHeight > 0 ? Math.round(viewportHeight * 0.32) : 180;
-        const rawHeight = height || paddingTop || ratioHeight || fallbackViewportHeight;
-        const maxHeight = viewportHeight > 0 ? Math.max(220, Math.round(viewportHeight * 0.7)) : rawHeight;
-        const resolvedHeight = Math.max(180, Math.min(rawHeight, maxHeight));
-        const usesPaddingAspect = width > 0 && paddingTop > 0 && (paddingTop / width) > 0.25;
-
         return {
+            fallbackHeight: resolvedHeight,
             containerStyles: {
                 overflow: 'hidden',
                 height: 'auto',
@@ -6546,8 +6552,16 @@ https://zzz/?jx= 弹窗"></textarea>
                     viewportHeight: window.innerHeight || document.documentElement.clientHeight || 0
                 });
 
-                // 完全清空容器
-                container.innerHTML = '';
+                // 3.7.9：默认保留原播放器容器（清空 .container-player 会让 v.qq 页面卡死），
+                // 后面的 iframe 用绝对定位盖在原播放器上面
+                // 需要回退老路的站点可显式 keepNative: false（清空 + frameLayout）
+                const keepNative = playerConfig.keepNative !== false;
+                if (!keepNative) {
+                    container.innerHTML = '';
+                }
+
+                // 3.7.9：keepNative 复用 frameLayout 的高度公式，容器 0 高时设 minHeight 兜底
+                const nativeFallback = keepNative && initialRect.height < 1;
 
                 // 掐死原站 video/audio（拦截 play + 监听新节点 + 定时扫）
                 startNativeMediaKiller();
@@ -6555,12 +6569,25 @@ https://zzz/?jx= 弹窗"></textarea>
                 if (initialStyle.position === 'static') {
                     container.style.position = 'relative';
                 }
-                applyInlineStyles(container, frameLayout.containerStyles);
+                // v.qq 保留原播放器时，iframe 用绝对定位铺满容器（不走移动端那个 relative 布局）
+                applyInlineStyles(container, keepNative ? {
+                    overflow: 'hidden',
+                    ...(nativeFallback ? { minHeight: `${frameLayout.fallbackHeight}px` } : {})
+                } : frameLayout.containerStyles);
 
                 // 创建iframe容器
                 const iframeWrapper = document.createElement('div');
                 iframeWrapper.className = 'vip_jx_iframe_wrapper';
-                applyInlineStyles(iframeWrapper, frameLayout.wrapperStyles);
+                applyInlineStyles(iframeWrapper, keepNative ? {
+                    position: 'absolute',
+                    top: '0',
+                    left: '0',
+                    width: '100%',
+                    height: '100%',
+                    background: '#000',
+                    overflow: 'hidden',
+                    zIndex: '2147483000'
+                } : frameLayout.wrapperStyles);
 
                 const iframe = document.createElement('iframe');
 
@@ -6602,9 +6629,24 @@ https://zzz/?jx= 弹窗"></textarea>
                 iframe.allow = 'autoplay; encrypted-media; fullscreen *';
                 iframe.allowFullscreen = true;
                 iframe.referrerPolicy = 'no-referrer';
-                applyInlineStyles(iframe, frameLayout.iframeStyles);
+                if (keepNative) {
+                    applyInlineStyles(iframe, {
+                        position: 'absolute',
+                        inset: '0',
+                        width: '100%',
+                        height: '100%',
+                        border: 'none',
+                        display: 'block',
+                        background: '#000'
+                    });
+                } else {
+                    applyInlineStyles(iframe, frameLayout.iframeStyles);
+                }
 
                 iframeWrapper.appendChild(iframe);
+
+                // 3.7.9：重复解析时先清掉旧的覆盖层，避免叠多个 iframe
+                container.querySelectorAll('.vip_jx_iframe_wrapper').forEach((node) => node.remove());
 
                 container.appendChild(iframeWrapper);
 
