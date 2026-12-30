@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         🫧404小站 — 🎬VIP追剧神器 | 完全免费 | 支持多平台 | (电脑/手机/平板...自适应)
 // @namespace    https://scriptcat.org/zh-CN/users/162063
-// @version      3.7.9
+// @version      3.8.0
 // @description  ▶在线VIP视频解析工具 (电脑/手机/平板...自适应) | free | 支持多平台【爱奇艺】【腾讯视频】【优酷土豆】【芒果TV】【乐视视频】【哔哩哔哩】【搜狐视频】等常见平台。✨9条解析接口实测可用 ✨内嵌播放无广告 ✨智能切集追剧 ✨内嵌铺满原播放区 ✨一键自动解析  制作不易，有问题可加微信咨询：Why15236444193 [如果加微信未能及时回复，请多多包涵哈！]
 // @author       yyy404
 // @homepageURL  https://scriptcat.org/zh-CN/script-show-page/3299
@@ -802,7 +802,7 @@
             <br>&nbsp;&nbsp;3、<b>自动解析</b>：先在「自动解析设置」选接口，再点发呆熊/跳熊浮标开关
             <br>&nbsp;&nbsp;4、<b>解析切集后</b>：换集后旧播放器会关闭，开自动解析则自动解析新集
             <br>&nbsp;&nbsp;5、<b>快捷键</b>：Alt+V 呼出/隐藏，Alt+R 刷新接口，Alt+S 样式设置
-            <br>&nbsp;&nbsp;6、<b>关闭解析</b>：点击播放器右上角 × 刷新页面恢复原视频（手机端点浮标即可开关面板）
+            <br>&nbsp;&nbsp;6、<b>关闭解析</b>：刷新页面恢复原视频（手机端点浮标即可开关面板）
             <br>&nbsp;&nbsp;7、<b>编辑模式</b>：解析页标题行右侧「✎ 编辑」勾选删接；采集源搜索框右侧「✎ 编辑」勾选决定「一键搜」搜哪些
             <br>&nbsp;&nbsp;<span style="color:#7dd3fc;"><b>8、404极阴岛 QQ 群</b>：<span style="font-size:12px;">725752181</span></span>
         </div>`;
@@ -4329,7 +4329,6 @@
     // ===== 3.6.2 一键搜全部 =====
     // 并发搜所有「接口型」采集源（maccms10 / woyun），search 和 random 跳过
     const SEARCH_ALL_CONCURRENCY = 6;   // 并发数
-    const SEARCH_ALL_TIMEOUT = 15000;    // 单源超时
 
     // 判断一个采集源能不能并发搜
     function isSearchableSource(src) {
@@ -4746,15 +4745,6 @@
         DOM_CACHE.complexApiList = DOM_CACHE.vipApiLists.querySelector('.complex-api-list');
         applyPanelStyle();
     }
-
-    // 把 type 的 "1,3" 这种代号翻成人话，给"管理自定义接口"面板显示用
-    const API_TYPE_LABEL = {
-        '1': '只能内嵌',
-        '2': '只能弹窗 · 带选集',
-        '3': '只能弹窗 · 不带选集',
-        '1,3': '内嵌 + 弹窗（可切换）',
-        '1,2,3': '内嵌 + 弹窗 + 带选集'
-    };
 
     // 列出自己添加的解析接口，每条一个「删除」。
     // customApis 若只增不减，加错了就只能去清浏览器数据。
@@ -5426,7 +5416,6 @@
         // 检查当前文档和顶层文档是否已存在浮标
         if (document.getElementById(CONFIG.vipBoxId) ||
             (window.top && window.top.document && window.top.document.getElementById(CONFIG.vipBoxId))) {
-            console.log('VIP浮标已存在，跳过创建');
             return;
         }
 
@@ -6280,6 +6269,10 @@ https://zzz/?jx= 弹窗"></textarea>
 
     function clearVipPlaybackTimers() {
         removeHideOverlayStyle();
+        if (window._vipFallbackResizeHandler) {
+            window.removeEventListener('resize', window._vipFallbackResizeHandler);
+            window._vipFallbackResizeHandler = null;
+        }
         if (window._vipVideoCleanupInterval) {
             clearInterval(window._vipVideoCleanupInterval);
             window._vipVideoCleanupInterval = null;
@@ -6292,32 +6285,67 @@ https://zzz/?jx= 弹窗"></textarea>
         }
     }
 
-    // 掐掉单个 video/audio（暂停、静音、清源）
+    // 掐掉单个 video/audio：只暂停 + 静音，不删 src / 不删 source / 不 load()。
+    // 删 src 会把原站播放器卸掉，让它报错/重建/重试（v.qq 就是这么卡的、fork 也专门注释过）。
     function stopPageMedia(media) {
         if (!media) return;
         try {
-            media.pause();
+            if (!media.paused) media.pause();
         } catch (e) {}
         try {
             media.autoplay = false;
+            media.removeAttribute('autoplay');
             media.loop = false;
             media.muted = true;
             media.defaultMuted = true;
             media.volume = 0;
-            media.playbackRate = 1;
-            media.removeAttribute('autoplay');
-            media.removeAttribute('src');
-            media.srcObject = null;
-            media.querySelectorAll('source').forEach((node) => node.remove());
-            if (media.currentSrc || media.srcObject || media.querySelector('source')) {
-                media.load();
-            }
         } catch (e) {}
     }
 
     // 判断元素是否在本脚本的解析播放器内（跨域 iframe 天然隔离，这里再显式兜底）
     function isInsideOurPlayer(el) {
         return !!(el && el.closest && el.closest('.vip_jx_iframe_wrapper'));
+    }
+
+    // 3.8.0：隐藏容器里原播放器的子节点（保留布局、不删 DOM）——不再靠黑层盖住
+    // 用 opacity/visibility/pointer-events：不改布局，容器高度不会被压塌
+    let nativeHidden = null; // { container, items: [{ el, opacity, visibility, pointerEvents }] }
+    // 3.8.0：记录走过 0 高兜底的容器（二次解析时高度已被我们撑起，只靠 initialRect 会判成非 0 高）
+    const nativeFallbackContainers = new WeakSet();
+    function hideNativePlayerChildren(container) {
+        if (!container) return;
+        if (nativeHidden && nativeHidden.container !== container) {
+            restoreNativePlayerChildren();
+        }
+        if (!nativeHidden) {
+            nativeHidden = { container, items: [] };
+        }
+        Array.from(container.children).forEach((el) => {
+            if (el.classList && el.classList.contains('vip_jx_iframe_wrapper')) return;
+            if (!nativeHidden.items.some((it) => it.el === el)) {
+                nativeHidden.items.push({
+                    el,
+                    opacity: el.style.opacity,
+                    visibility: el.style.visibility,
+                    pointerEvents: el.style.pointerEvents
+                });
+            }
+            el.style.opacity = '0';
+            el.style.visibility = 'hidden';
+            el.style.pointerEvents = 'none';
+        });
+    }
+
+    function restoreNativePlayerChildren() {
+        if (!nativeHidden) return;
+        nativeHidden.items.forEach((it) => {
+            try {
+                it.el.style.opacity = it.opacity;
+                it.el.style.visibility = it.visibility;
+                it.el.style.pointerEvents = it.pointerEvents;
+            } catch (e) {}
+        });
+        nativeHidden = null;
     }
 
     // 扫描指定作用域内的 video/audio，跳过本脚本的播放器
@@ -6346,8 +6374,13 @@ https://zzz/?jx= 弹窗"></textarea>
         window._vipMediaPlayBlocked = true;
         const rawPlay = HTMLMediaElement.prototype.play;
         HTMLMediaElement.prototype.play = function () {
-            stopPageMedia(this);
-            return Promise.resolve();
+            if (!isInsideOurPlayer(this)) {
+                stopPageMedia(this);
+                // 3.8.0：用浏览器原生的自动播放被拦错误，站方播放器本来就处理这个分支；
+                // 返回 resolved 是骗它"播成功了"，它可能继续推进状态。
+                return Promise.reject(new DOMException('播放被拦截', 'NotAllowedError'));
+            }
+            return rawPlay.apply(this, arguments);
         };
         // 三个事件要做的动作完全一样：页面自己的 video/audio 一响就掐掉它（本脚本播放器里的放过）。
         // 原来三个回调体一字不差地抄了三遍 —— 写成一个处理函数、循环绑定，完全等价。
@@ -6374,6 +6407,9 @@ https://zzz/?jx= 弹窗"></textarea>
         }
         window._vipVideoCleanupInterval = setInterval(() => {
             muteAllPageMedia();
+            if (nativeHidden && nativeHidden.container) {
+                hideNativePlayerChildren(nativeHidden.container);
+            }
         }, 2000);
 
         if (window._vipMediaObserver) {
@@ -6402,6 +6438,10 @@ https://zzz/?jx= 弹窗"></textarea>
                     mutePageMediaInScope(node);
                 });
             });
+            // 3.8.0：站点重建原播放器子节点时，重新隐藏
+            if (nativeHidden && nativeHidden.container) {
+                hideNativePlayerChildren(nativeHidden.container);
+            }
         });
         window._vipMediaObserver.observe(target, {
             childList: true,
@@ -6557,11 +6597,14 @@ https://zzz/?jx= 弹窗"></textarea>
                 // 需要回退老路的站点可显式 keepNative: false（清空 + frameLayout）
                 const keepNative = playerConfig.keepNative !== false;
                 if (!keepNative) {
+                    restoreNativePlayerChildren();
                     container.innerHTML = '';
                 }
 
                 // 3.7.9：keepNative 复用 frameLayout 的高度公式，容器 0 高时设 minHeight 兜底
-                const nativeFallback = keepNative && initialRect.height < 1;
+                // 3.8.0：二次解析时容器已被上一次的 minHeight 撑起，用 WeakSet 记住是 0 高站
+                const nativeFallback = keepNative && (initialRect.height < 1 || nativeFallbackContainers.has(container));
+                if (nativeFallback) nativeFallbackContainers.add(container);
 
                 // 掐死原站 video/audio（拦截 play + 监听新节点 + 定时扫）
                 startNativeMediaKiller();
@@ -6575,6 +6618,34 @@ https://zzz/?jx= 弹窗"></textarea>
                     ...(nativeFallback ? { minHeight: `${frameLayout.fallbackHeight}px` } : {})
                 } : frameLayout.containerStyles);
 
+                // 3.8.0：0 高兜底跟随窗口变化重算（height 按 0 算，不能用我们设的 minHeight 当原高度）
+                if (nativeFallback) {
+                    const refreshNativeFallback = () => {
+                        const rect = container.getBoundingClientRect();
+                        const style = window.getComputedStyle(container);
+                        const layout = buildPlayerFrameLayout({
+                            isMobile: isMobilePlayerLayout(),
+                            containerRect: { width: rect.width, height: 0 },
+                            containerStyle: { paddingTop: style.paddingTop },
+                            viewportHeight: window.innerHeight || document.documentElement.clientHeight || 0
+                        });
+                        container.style.minHeight = `${layout.fallbackHeight}px`;
+                    };
+                    let fallbackRaf = 0;
+                    const onFallbackResize = () => {
+                        if (fallbackRaf) cancelAnimationFrame(fallbackRaf);
+                        fallbackRaf = requestAnimationFrame(() => {
+                            fallbackRaf = 0;
+                            refreshNativeFallback();
+                        });
+                    };
+                    if (window._vipFallbackResizeHandler) {
+                        window.removeEventListener('resize', window._vipFallbackResizeHandler);
+                    }
+                    window._vipFallbackResizeHandler = onFallbackResize;
+                    window.addEventListener('resize', onFallbackResize);
+                }
+
                 // 创建iframe容器
                 const iframeWrapper = document.createElement('div');
                 iframeWrapper.className = 'vip_jx_iframe_wrapper';
@@ -6584,7 +6655,6 @@ https://zzz/?jx= 弹窗"></textarea>
                     left: '0',
                     width: '100%',
                     height: '100%',
-                    background: '#000',
                     overflow: 'hidden',
                     zIndex: '2147483000'
                 } : frameLayout.wrapperStyles);
@@ -6636,8 +6706,7 @@ https://zzz/?jx= 弹窗"></textarea>
                         width: '100%',
                         height: '100%',
                         border: 'none',
-                        display: 'block',
-                        background: '#000'
+                        display: 'block'
                     });
                 } else {
                     applyInlineStyles(iframe, frameLayout.iframeStyles);
@@ -6649,6 +6718,11 @@ https://zzz/?jx= 弹窗"></textarea>
                 container.querySelectorAll('.vip_jx_iframe_wrapper').forEach((node) => node.remove());
 
                 container.appendChild(iframeWrapper);
+
+                // 3.8.0：隐藏原播放器子节点（不再靠黑层盖住）
+                if (keepNative) {
+                    hideNativePlayerChildren(container);
+                }
 
                 // 采集源内嵌播放器：容器就位后再把 HTML 灌进 iframe
                 if (playerHtml) {
