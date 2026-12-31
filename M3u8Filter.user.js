@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         🫧404小站 — 🎬M3U8 广告过滤器
 // @namespace    https://github.com/whyyy-404/video_freevip
-// @version      1.1.0
-// @description  拦截 m3u8 播放列表，删除插播广告片段（7 种删除策略 + 2 种修复）
+// @version      2.0.0
+// @description  拦截 m3u8 播放列表，删除插播广告片段（7 种删除策略 + 2 种修复；原生 HLS 接管）
 // @author       yyy404
 // @match        *://*/*
 // @exclude      *://*.iqiyi.com/*
@@ -1358,7 +1358,430 @@
     }
 
     /* ========================================================================
-     *  第三部分：对外接口
+     *  第三部分：原生 HLS 接管
+     *  video.src 直接是 m3u8 时，浏览器用的是自己的媒体管线，不走 XHR/fetch，
+     *  前面的劫持看不到这个清单。这里在 src 被赋值时截下 URL，
+     *  自己取回清单 → filterM3U8 → 用 hls.js(MSE) 接管播放。
+     * ====================================================================== */
+    var TAKEOVER = {
+        enabled: true,
+        timeoutMs: 5000,
+        hlsTimeoutMs: 8000,
+        hlsCdns: [
+            'https://gcore.jsdelivr.net/npm/hls.js@1.7.3/dist/hls.min.js',
+            'https://fastly.jsdelivr.net/npm/hls.js@1.7.3/dist/hls.min.js',
+            'https://unpkg.com/hls.js@1.7.3/dist/hls.min.js'
+        ],
+        stats: { takeovers: 0, fails: 0, skipped: 0 }
+    };
+
+    var mediaStates = new WeakMap();
+
+    function mediaState(video) {
+        var st = mediaStates.get(video);
+        if (!st) {
+            st = { hls: null, pending: false, token: 0, src: '', pendingUrl: '', failedUrl: '' };
+            mediaStates.set(video, st);
+        }
+        return st;
+    }
+
+    var hlsLoading = null;
+    function loadHlsScript() {
+        if (window.Hls) return Promise.resolve(window.Hls);
+        if (hlsLoading) return hlsLoading;
+        hlsLoading = new Promise(function (resolve, reject) {
+            var i = 0, el = null, done = false;
+            var timer = setTimeout(function () { finish(new Error('timeout')); }, TAKEOVER.hlsTimeoutMs);
+            function finish(err) {
+                if (done) return;
+                done = true;
+                clearTimeout(timer);
+                if (err) { hlsLoading = null; reject(err); return; }
+                resolve(window.Hls);
+            }
+            function next() {
+                if (done) return;
+                if (window.Hls) { finish(null); return; }
+                if (i >= TAKEOVER.hlsCdns.length) { finish(new Error('load failed')); return; }
+                try {
+                    if (el && el.parentNode) el.parentNode.removeChild(el);
+                    el = document.createElement('script');
+                    el.src = TAKEOVER.hlsCdns[i++];
+                    el.async = true;
+                    el.onload = function () { if (window.Hls) finish(null); else next(); };
+                    el.onerror = function () { next(); };
+                    (document.head || document.documentElement).appendChild(el);
+                } catch (e) { finish(e); }
+            }
+            next();
+        });
+        return hlsLoading;
+    }
+
+    function absoluteUrl(url) {
+        try { return new URL(url, location.href).href; } catch (e) { return url; }
+    }
+
+    function fetchManifest(url) {
+        var rawFetch = (typeof origFetch === 'function') ? origFetch : window.fetch;
+        if (typeof rawFetch !== 'function') return Promise.reject(new Error('no fetch'));
+        return new Promise(function (resolve, reject) {
+            var ctl = (typeof AbortController === 'function') ? new AbortController() : null;
+            var timer = setTimeout(function () {
+                try { if (ctl) ctl.abort(); } catch (e) {}
+                reject(new Error('timeout'));
+            }, TAKEOVER.timeoutMs);
+            var init = { credentials: 'same-origin' };
+            if (ctl) init.signal = ctl.signal;
+            Promise.resolve(rawFetch.call(window, url, init)).then(function (resp) {
+                if (!resp || !resp.ok) throw new Error('HTTP ' + (resp ? resp.status : '?'));
+                return resp.text();
+            }).then(function (text) {
+                clearTimeout(timer);
+                resolve(text);
+            }, function (err) {
+                clearTimeout(timer);
+                reject(err);
+            });
+        });
+    }
+
+    function absolutizeUris(text, baseUrl) {
+        var lines = text.split(/\r?\n/);
+        for (var i = 0; i < lines.length; i++) {
+            var line = lines[i], tl = line.trim();
+            if (!tl) continue;
+            if (tl.charAt(0) === '#') {
+                if (tl.indexOf('URI="') >= 0) {
+                    lines[i] = line.replace(/URI="([^"]+)"/g, function (m, uri) {
+                        try { return 'URI="' + new URL(uri, baseUrl).href + '"'; } catch (e) { return m; }
+                    });
+                }
+                continue;
+            }
+            try { lines[i] = new URL(tl, baseUrl).href; } catch (e) {}
+        }
+        return lines.join('\n');
+    }
+
+    function destroyMediaHls(st) {
+        if (!st || !st.hls) return;
+        try { st.hls.destroy(); } catch (e) {}
+        st.hls = null;
+    }
+
+    function onNativeSrc(video, rawUrl) {
+        if (!TAKEOVER.enabled) return;
+        if (!video || video.tagName !== 'VIDEO') return;
+        if (!rawUrl || typeof rawUrl !== 'string') return;
+        var url = rawUrl.trim();
+        if (!url || url.indexOf('blob:') === 0 || url.indexOf('data:') === 0) return;
+        if (!isM3U8Url(url)) return;
+        if (!window.MediaSource) return;
+        url = absoluteUrl(url);
+        var st = mediaState(video);
+        if (st.pending) {
+            if (st.pendingUrl === url) return;
+            // 取清单期间站点换了 src：作废旧请求，按新地址重来
+            st.token = (st.token || 0) + 1;
+            st.pending = false;
+        }
+        if ((st.hls && st.src === url) || st.failedUrl === url) return;
+        takeOverNativeHls(video, url, st);
+    }
+
+    function clearPlayWatchdog(video, st) {
+        if (st && st.onPlay) {
+            try { video.removeEventListener('play', st.onPlay); } catch (e) {}
+            st.onPlay = null;
+        }
+    }
+
+    function resumeIfPlayRequested(video, st) {
+        clearPlayWatchdog(video, st);
+        if (!st || !st.playRequested) return;
+        st.playRequested = false;
+        try {
+            var p = video.play();
+            if (p && typeof p.catch === 'function') p.catch(function () {});
+        } catch (e) {}
+    }
+
+    function masterVariantUrls(masterText, baseUrl) {
+        var lines = masterText.split(/\r?\n/);
+        var out = [];
+        for (var i = 0; i < lines.length; i++) {
+            if (!/^#EXT-X-STREAM-INF/i.test(lines[i].trim())) continue;
+            var j = i + 1;
+            while (j < lines.length && !lines[j].trim()) j++;
+            if (j >= lines.length) continue;
+            var u = lines[j].trim();
+            if (!u || u.charAt(0) === '#') continue;
+            try { out.push(new URL(u, baseUrl).href); } catch (e) {}
+        }
+        return out;
+    }
+
+    // master 本身没有片段：取子清单按和 media 清单一样的条件检查，有广告才接管。
+    // 只查前 3 路，避免多码率站点被连续拉取全部子清单。
+    function inspectMasterVariants(masterText, baseUrl) {
+        var urls = masterVariantUrls(masterText, baseUrl);
+        if (urls.length > 3) urls = urls.slice(0, 3);
+        var i = 0;
+        function next() {
+            if (i >= urls.length) return Promise.resolve(false);
+            var u = urls[i++];
+            return fetchManifest(u).then(function (text) {
+                if (!isM3U8(text)) return next();
+                if (/#EXT-X-STREAM-INF/i.test(text) && !/#EXTINF/i.test(text)) return next();
+                if (!/#EXT-X-ENDLIST/i.test(text)) return next();
+                if (/#EXT-X-KEY[^\n]*METHOD=SAMPLE-AES/i.test(text)) return next();
+                var r = filterM3U8(text);
+                if (r.result && r.result.removed > 0) return true;
+                return next();
+            }).catch(function () { return next(); });
+        }
+        return next();
+    }
+
+    function takeOverNativeHls(video, url, st) {
+        st.pending = true;
+        st.pendingUrl = url;
+        var token = (st.token || 0) + 1;
+        st.token = token;
+        // 接管期间先按住站点想播的动作，避免原生 HLS 先放出广告；接管成功后再播
+        st.playRequested = !video.paused;
+        if (!video.paused) { try { video.pause(); } catch (e) {} }
+        clearPlayWatchdog(video, st);
+        st.onPlay = function () {
+            if (!st.pending) return;
+            st.playRequested = true;
+            try { video.pause(); } catch (e) {}
+        };
+        try { video.addEventListener('play', st.onPlay); } catch (e) {}
+
+        function skipTakeover() {
+            st.pending = false;
+            TAKEOVER.stats.skipped++;
+            resumeIfPlayRequested(video, st);
+        }
+
+        function beginTakeover(filtered) {
+            if (st.token !== token) return;
+            st.pending = false;
+            loadHlsScript().then(function (Hls) {
+                if (st.token !== token) return;
+                if (!Hls || (typeof Hls.isSupported === 'function' && !Hls.isSupported())) {
+                    st.failedUrl = url; TAKEOVER.stats.fails++;
+                    resumeIfPlayRequested(video, st);
+                    return;
+                }
+                startHls(video, url, filtered, Hls, st);
+            }).catch(function () {
+                st.failedUrl = url; TAKEOVER.stats.fails++;
+                resumeIfPlayRequested(video, st);
+            });
+        }
+
+        fetchManifest(url).then(function (text) {
+            if (st.token !== token || !st.pending) return;
+            if (!isM3U8(text)) { skipTakeover(); return; }
+            var isMaster = /#EXT-X-STREAM-INF/i.test(text) && !/#EXTINF/i.test(text);
+            if (isMaster) {
+                // master 自己没片段：先查子清单有没有广告，干净的就别接管
+                inspectMasterVariants(text, url).then(function (hasAds) {
+                    if (st.token !== token || !st.pending) return;
+                    if (!hasAds) { skipTakeover(); return; }
+                    beginTakeover(absolutizeUris(text, url));
+                }).catch(function () {
+                    if (st.token === token && st.pending) skipTakeover();
+                });
+                return;
+            }
+            if (!/#EXT-X-ENDLIST/i.test(text)) { skipTakeover(); return; }
+            if (/#EXT-X-KEY[^\n]*METHOD=SAMPLE-AES/i.test(text)) { skipTakeover(); return; }
+            var r = filterM3U8(text);
+            if (!r.result || r.result.removed <= 0) { skipTakeover(); return; }
+            beginTakeover(absolutizeUris(r.text, url));
+        }).catch(function () {
+            if (st.token === token && st.pending) {
+                st.pending = false;
+                st.failedUrl = url; TAKEOVER.stats.fails++;
+                resumeIfPlayRequested(video, st);
+            }
+        });
+    }
+
+    function startHls(video, url, filteredText, Hls, st) {
+        destroyMediaHls(st);
+        var hls;
+        try { hls = new Hls(); } catch (e) { st.failedUrl = url; TAKEOVER.stats.fails++; return; }
+        st.hls = hls;
+        st.src = url;
+        var netRetries = 0;
+        hls.on(Hls.Events.ERROR, function (evt, data) {
+            if (!data || !data.fatal || st.hls !== hls) return;
+            if (data.type === Hls.ErrorTypes.NETWORK_ERROR && netRetries < 3) {
+                netRetries++;
+                try { hls.startLoad(); return; } catch (e) {}
+            }
+            if (data.type === Hls.ErrorTypes.MEDIA_ERROR) {
+                try { hls.recoverMediaError(); return; } catch (e) {}
+            }
+            failedBackToNative(video, url, st);
+        });
+        hls.on(Hls.Events.MANIFEST_PARSED, function () {
+            if (st.hls !== hls) return;
+            clearPlayWatchdog(video, st);
+            TAKEOVER.stats.takeovers++;
+            log('原生 HLS 接管: ' + String(url).slice(0, 70));
+            try {
+                if (video.paused) {
+                    var p = video.play();
+                    if (p && typeof p.catch === 'function') p.catch(function () {});
+                }
+            } catch (e) {}
+        });
+        try {
+            var b64 = btoa(unescape(encodeURIComponent(filteredText)));
+            hls.loadSource('data:application/vnd.apple.mpegurl;base64,' + b64);
+            hls.attachMedia(video);
+        } catch (e) {
+            failedBackToNative(video, url, st);
+        }
+    }
+
+    function failedBackToNative(video, url, st) {
+        clearPlayWatchdog(video, st);
+        if (st.hls) {
+            try { st.hls.destroy(); } catch (e) {}
+            st.hls = null;
+        }
+        st.failedUrl = url;
+        TAKEOVER.stats.fails++;
+        try { video.srcObject = null; } catch (e) {}
+        try { video.src = url; } catch (e) {}
+        try { video.load(); } catch (e) {}
+        if (st.playRequested) {
+            st.playRequested = false;
+            try {
+                var p = video.play();
+                if (p && typeof p.catch === 'function') p.catch(function () {});
+            } catch (e) {}
+        }
+        log('原生 HLS 接管失败，回退原生: ' + String(url).slice(0, 70));
+    }
+
+    function scanNativeMedia() {
+        if (!TAKEOVER.enabled) return;
+        try {
+            var vs = document.querySelectorAll('video[src]');
+            for (var i = 0; i < vs.length; i++) onNativeSrc(vs[i], vs[i].getAttribute('src'));
+            var ss = document.querySelectorAll('source[src]');
+            for (var j = 0; j < ss.length; j++) {
+                var p = ss[j].parentElement;
+                if (p && p.tagName === 'VIDEO') onNativeSrc(p, ss[j].getAttribute('src'));
+            }
+        } catch (e) {}
+    }
+
+    function hookNativeMedia() {
+        [window.HTMLMediaElement, window.HTMLSourceElement].forEach(function (Ctor) {
+            if (!Ctor || !Ctor.prototype) return;
+            var d = Object.getOwnPropertyDescriptor(Ctor.prototype, 'src');
+            if (!d || typeof d.set !== 'function' || d.configurable === false) return;
+            try {
+                Object.defineProperty(Ctor.prototype, 'src', {
+                    configurable: true,
+                    enumerable: d.enumerable,
+                    get: d.get,
+                    set: function (v) {
+                        try {
+                            var el = this;
+                            if (el && el.tagName === 'SOURCE') {
+                                var p = el.parentElement;
+                                if (p && p.tagName === 'VIDEO') onNativeSrc(p, v);
+                            } else if (el && el.tagName === 'VIDEO') {
+                                onNativeSrc(el, v);
+                            }
+                        } catch (e) {}
+                        return d.set.call(this, v);
+                    }
+                });
+            } catch (e) {}
+        });
+
+        try {
+            var origSetAttr = Element.prototype.setAttribute;
+            Element.prototype.setAttribute = function (name, value) {
+                try {
+                    if (name && String(name).toLowerCase() === 'src' &&
+                        (this.tagName === 'VIDEO' || this.tagName === 'SOURCE')) {
+                        if (this.tagName === 'VIDEO') onNativeSrc(this, value);
+                        else if (this.parentElement && this.parentElement.tagName === 'VIDEO') onNativeSrc(this.parentElement, value);
+                    }
+                } catch (e) {}
+                return origSetAttr.apply(this, arguments);
+            };
+        } catch (e) {}
+
+        function handleAdded(node) {
+            if (!node || node.nodeType !== 1) return;
+            if (node.tagName === 'VIDEO' || node.tagName === 'SOURCE') {
+                var v = node.tagName === 'VIDEO' ? node : node.parentElement;
+                if (v && v.tagName === 'VIDEO') {
+                    var s = node.getAttribute('src');
+                    if (s) onNativeSrc(v, s);
+                }
+                return;
+            }
+            if (!node.getElementsByTagName) return;
+            var vs = node.getElementsByTagName('video');
+            for (var i = 0; i < vs.length; i++) {
+                var sv = vs[i].getAttribute('src');
+                if (sv) onNativeSrc(vs[i], sv);
+                var srcs = vs[i].getElementsByTagName('source');
+                for (var j = 0; j < srcs.length; j++) {
+                    var ss = srcs[j].getAttribute('src');
+                    if (ss) onNativeSrc(vs[i], ss);
+                }
+            }
+        }
+        try {
+            var mo = new MutationObserver(function (muts) {
+                if (!TAKEOVER.enabled) return;
+                for (var i = 0; i < muts.length; i++) {
+                    var m = muts[i];
+                    if (m.type === 'attributes') {
+                        var t = m.target;
+                        if (t && (t.tagName === 'VIDEO' || t.tagName === 'SOURCE')) {
+                            var v = t.tagName === 'VIDEO' ? t : t.parentElement;
+                            if (v && v.tagName === 'VIDEO') {
+                                var s = t.getAttribute('src');
+                                if (s) onNativeSrc(v, s);
+                            }
+                        }
+                    } else if (m.addedNodes && m.addedNodes.length) {
+                        for (var k = 0; k < m.addedNodes.length; k++) handleAdded(m.addedNodes[k]);
+                    }
+                }
+            });
+            mo.observe(document.documentElement || document, {
+                childList: true, subtree: true, attributes: true, attributeFilter: ['src']
+            });
+        } catch (e) {}
+
+        try {
+            if (document.readyState !== 'loading') scanNativeMedia();
+            else document.addEventListener('DOMContentLoaded', scanNativeMedia, { once: true });
+        } catch (e) {}
+    }
+
+    hookNativeMedia();
+
+    /* ========================================================================
+     *  第四部分：对外接口
      * ====================================================================== */
 
     // 读自己的版本号，只有文件头的 @version 一个来源，正文不再写死。
@@ -1408,11 +1831,17 @@
         stats: function () { return JSON.parse(JSON.stringify(STATS)); },
         resetStats: function () { STATS.intercepted = 0; STATS.filtered = 0; STATS.removedTotal = 0; },
 
+        // 原生 HLS 接管
+        takeoverStats: function () { return JSON.parse(JSON.stringify(TAKEOVER.stats)); },
+        takeover: function (on) { TAKEOVER.enabled = on !== false; log('原生 HLS 接管: ' + (TAKEOVER.enabled ? '开' : '关')); },
+
         // 调试
         debug: function (on) { DEBUG = on !== false; log('调试日志: ' + (DEBUG ? '开' : '关')); },
         help: function () {
             console.log('%c__M3U8F__ 可用命令', 'color:#7ee787;font-weight:bold;font-size:13px');
             console.log('  __M3U8F__.stats()                       查看统计');
+            console.log('  __M3U8F__.takeoverStats()               原生 HLS 接管统计');
+            console.log('  __M3U8F__.takeover(false)               关闭原生 HLS 接管');
             console.log('  __M3U8F__.filterM3U8(文本)              测试过滤（返回 {text, result}）');
             console.log('  __M3U8F__.parseSegments(文本)           解析片段');
             console.log('  __M3U8F__.removeMinorityPaths(文本)     只测占比型');
@@ -1429,5 +1858,5 @@
         }
     };
 
-    log('已加载 v' + SELF_VERSION + '（XHR + fetch 劫持已就绪）');
+    log('已加载 v' + SELF_VERSION + '（XHR + fetch 劫持 + 原生 HLS 接管已就绪）');
 })();

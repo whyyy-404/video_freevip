@@ -6,7 +6,7 @@
 
 **拦截 m3u8 播放列表，删除插播广告片段 —— 6 种删除策略 + 2 种修复**
 
-[![Version](https://img.shields.io/badge/version-1.1.0-3fd9b8?style=flat)](#)
+[![Version](https://img.shields.io/badge/version-2.0.0-3fd9b8?style=flat)](#)
 [![License: All Rights Reserved](https://img.shields.io/badge/License-All%20Rights%20Reserved-red.svg)](https://github.com/whyyy-404/video_freevip/blob/main/LICENSE)
 [![脚本猫](https://img.shields.io/badge/%E8%84%9A%E6%9C%AC%E7%8C%AB-%E7%82%B9%E5%87%BB%E5%AE%89%E8%A3%85-3fd9b8?style=flat)](https://scriptcat.org/zh-CN/script-show-page/9073)
 [![Greasy Fork](https://img.shields.io/badge/Greasy%20Fork-%E7%82%B9%E5%87%BB%E5%AE%89%E8%A3%85-ffa64d?style=flat)](https://greasyfork.org/zh-CN/scripts/605297)
@@ -280,13 +280,52 @@ __M3U8F__.filterM3U8(文本, { useSignatureWhitelist: true })
 
 ---
 
-## ⚠️ 限制
+## 🧩 原生 HLS 接管（2.0.0）
 
-**⇒ 只能拦截 JS 发起的请求（XHR / fetch）。**
+**⇒ 解决的场景**：网页 `<video src="xxx.m3u8">` 由浏览器媒体管线直接请求，不经过 XHR / fetch，原来的拦截看不到。
+
+**⇒ 做法**：
 
 ```
-✅ 播放器用 hls.js / video.js / Artplayer → 走 XHR/fetch → 能拦
-❌ 直接打开 .m3u8 链接 → 浏览器原生 HLS → 走网络层 → 拦不到
+hook HTMLMediaElement / HTMLSourceElement 的 src setter
++ Element.setAttribute('src')
++ MutationObserver（innerHTML 拼出来的 video/source）
+  ↓
+自己 fetch 清单文本（5 秒超时）
+  ↓
+filterM3U8 → 没删任何片段 → 放弃，保持原生
+  ↓
+删了 → 相对 URI 改成绝对 → data URL → hls.js loadSource + attachMedia
+```
+
+**⇒ master 清单**（含 `#EXT-X-STREAM-INF`）：先查最多 3 路子清单，有一路能删广告才接管；子清单都没删掉就跳过、保持原生。接管后 hls.js 拉取子清单时同样会过滤。
+
+**⇒ 不接管的情况**（交回浏览器原生）：
+
+- 直播清单（没有 `#EXT-X-ENDLIST`）
+- SAMPLE-AES / DRM
+- 清单里没删掉任何片段
+- master 清单的子清单（最多查 3 路）都没有可删的广告
+- fetch 清单失败（跨域没 CORS、超时）
+- hls.js 加载失败（页面 CSP、CDN 不通）
+- hls.js 不支持 MSE
+
+**⇒ 接管后如果 hls.js 报致命错误：销毁实例、还原原 src、调用 load()，交回原生播放（广告保留，不弄坏播放）。**
+
+**⇒ hls.js 按需加载**：检测到原生 m3u8 才加载（gcore.jsdelivr.net → fastly.jsdelivr.net → unpkg 兜底）；页面已有 `window.Hls` 就直接用。
+
+**⇒ 调试**：`__M3U8F__.takeoverStats()` 看 `{ takeovers, fails, skipped }`；`__M3U8F__.takeover(false)` 临时关闭接管。
+
+---
+
+## ⚠️ 限制
+
+**⇒ 两类播放方式都覆盖（2.0.0 起）：**
+
+```
+✅ 播放器用 hls.js / video.js / Artplayer / DPlayer → 走 XHR/fetch → 能拦
+✅ 网页 <video src="xxx.m3u8"> → 原生 HLS → src 钩子 + hls.js 接管 → 能拦（需满足接管条件）
+❌ 直接打开 .m3u8 链接 → 页面里没有 video 元素 → 拦不到
 ```
 
 ### URL 识别规则（v1.0.4 起）
@@ -326,9 +365,10 @@ XHR / fetch    = 页面 JS「打电话点外卖」→ 我们是接线员，能�
 | 场景 | 能过滤吗 |
 | --- | --- |
 | 采集源播放（hls.js） | ✅ |
-| 解析接口播放（第三方播放器） | ✅（如果它用 XHR/fetch）|
+| 解析接口播放（第三方播放器） | ✅（XHR/fetch 或原生 HLS 接管）|
+| 网页 <video src=m3u8> 原生 HLS | ✅（满足接管条件时，失败自动回退原生）|
 | 直接打开 .m3u8 文件 | ❌ |
-| Safari 原生 HLS | ❌ |
+| hls.js 不可用（部分 Safari/旧浏览器） | ❌（不接管）|
 
 **⇒ 想验证效果，请把 m3u8 地址丢进任意 **hls.js 播放器**，而不是直接在地址栏打开。**
 
